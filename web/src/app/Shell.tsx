@@ -1,0 +1,100 @@
+import { useEffect } from "react";
+import { Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Database, Moon, Server, Sun } from "lucide-react";
+import { useCluster, useContexts, useSession } from "../api/queries";
+import { AppShell, Badge, Button, Select, StatusBadge, TopbarSpacer } from "../components";
+import { clusterHealth, nodeStatus } from "../features/fleet/fleet";
+import { t } from "../i18n/en";
+import { useMediaQuery, useTheme } from "./hooks";
+
+const ICON = { size: 16, strokeWidth: 1.75, "aria-hidden": true } as const;
+
+/**
+ * Design-system components render plain <a href> links (breadcrumbs). This
+ * turns a click on any same-origin link into client-side navigation, so they
+ * do not reload the page.
+ */
+function useClientSideLinks() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const link = (e.target as Element).closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!link || link.target || link.origin !== window.location.origin) return;
+      if (link.pathname.startsWith("/api/")) return;
+      e.preventDefault();
+      navigate(link.pathname + link.search);
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, [navigate]);
+}
+
+/** The single AppShell. Pages render inside it through <Outlet />. */
+export function Shell() {
+  const { ctx = "" } = useParams();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const session = useSession();
+  const contexts = useContexts();
+  const cluster = useCluster(ctx);
+  const collapsed = useMediaQuery("(max-width: 1100px)");
+  const [theme, toggleTheme] = useTheme();
+  useClientSideLinks();
+
+  const base = `/c/${encodeURIComponent(ctx)}`;
+  const problems = cluster.data?.nodes.filter((n) => nodeStatus(n) !== "Running").length ?? 0;
+
+  // ponytail: a native select stands in for the design system's ContextSwitcher
+  // popover. Build the popover when someone has enough contexts to need search.
+  const contextSelect = (
+    <Select
+      aria-label={t.shell.context}
+      value={ctx}
+      onChange={(e) => navigate(`/c/${encodeURIComponent(e.target.value)}`)}
+      options={(contexts.data?.contexts ?? [ctx]).map((c) => ({ value: c, label: c }))}
+    />
+  );
+
+  return (
+    <AppShell
+      collapsed={collapsed}
+      current={pathname.startsWith(`${base}/etcd`) ? "etcd" : "fleet"}
+      onNavigate={(id) => navigate(id === "etcd" ? `${base}/etcd` : base)}
+      nav={[
+        {
+          id: "fleet",
+          label: t.shell.navFleet,
+          section: t.shell.sectionCluster,
+          icon: <Server {...ICON} />,
+          badge: problems > 0 ? <Badge tone="danger">{problems}</Badge> : undefined,
+        },
+        { id: "etcd", label: t.shell.navEtcd, section: t.shell.sectionCluster, icon: <Database {...ICON} /> },
+      ]}
+      topbar={
+        <>
+          {contextSelect}
+          {cluster.data && <StatusBadge status={clusterHealth(cluster.data.nodes)} />}
+          <TopbarSpacer />
+          <Button
+            variant="ghost"
+            iconOnly
+            icon={theme === "dark" ? <Sun {...ICON} /> : <Moon {...ICON} />}
+            aria-label={theme === "dark" ? t.shell.useLightTheme : t.shell.useDarkTheme}
+            onClick={toggleTheme}
+          />
+        </>
+      }
+      footer={
+        session.data && (
+          <div className="sk-stack">
+            <span>skopos {session.data.version}</span>
+            {session.data.demo && <Badge tone="info">{t.shell.demoMode}</Badge>}
+          </div>
+        )
+      }
+    >
+      <Outlet />
+    </AppShell>
+  );
+}
