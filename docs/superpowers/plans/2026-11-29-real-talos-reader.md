@@ -1676,3 +1676,37 @@ printed URL once with `curl -c jar`, then pass `-b jar`.
 - **Kubelet version before Talos 1.14** is empty when two kubelet images are
   cached (just after a Kubernetes upgrade), and uses an RPC that Talos
   deprecates for removal in v1.18.
+
+## Changes made after the code review
+
+The values in "Design decisions" and the task text above are superseded here:
+
+- **Omni contexts are left out.** A talosconfig context with Omni (SideroV1)
+  authentication makes the Talos client write key files and open a browser.
+  Such contexts are hidden, never get a client, and are listed in a warning
+  at start.
+- **Timeouts.** Discovery and etcd calls each have a 3-second limit; other
+  node calls keep 5 seconds. The worst case for any request stays below the
+  handler's 10 seconds, so a node that hangs gives partial results, not a 504.
+- **etcd member list.** All candidates are asked at once and the first answer
+  is used.
+- **CPU usage.** The reader keeps each node's last sample, its time and its
+  ratio. A sample younger than one second is reused (two browser tabs no
+  longer spoil each other's measurement); one older than a minute is ignored.
+- **Discovery.** Concurrent requests share one member-list call; nodes are
+  deduplicated by ID.
+- **Kubelet version before Talos 1.14** is cached per node for five minutes.
+- **etcd alarms.** A failed alarm query is reported (`alarmsError`) and shown
+  as a warning, instead of looking like "no alarms".
+- **Startup.** A null context in the talosconfig, missing endpoints or
+  unreadable credentials in the default context are startup errors.
+- **Allowed hosts** are computed from the address actually bound, so the
+  printed URL always works; the token redirect keeps the path escaped.
+- **`hack/integration.sh`** fails if `~/.talos/config` changed while the test
+  cluster was created.
+
+Left as known limits: a client created after `Close` is not closed; the
+session cookie is not scoped by port, so another HTTP server on the same host
+that the browser visits could see it; titles show the node ID while a node
+page loads; no gRPC keepalive, so a silently dead connection may leave a log
+stream idle rather than failed; contexts with basic auth were not examined.
