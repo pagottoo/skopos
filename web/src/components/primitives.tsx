@@ -38,10 +38,10 @@ export function Badge({ tone = "neutral", dot, pulse, icon, children }: BadgePro
 
 /** Maps Talos / Kubernetes states to a tone. Extend here, never pick colors in screens. */
 export const STATUS_TONE: Record<string, Tone> = {
-  Running: "ok", Ready: "ok", Healthy: "ok", Finished: "ok",
+  Running: "ok", Ready: "ok", Healthy: "ok", Finished: "ok", Up: "ok",
   Booting: "info", Installing: "info", Maintenance: "info", Waiting: "info",
   Upgrading: "warn", Rebooting: "warn", Degraded: "warn", Pending: "warn",
-  Failed: "danger", NotReady: "danger", Unhealthy: "danger", Stopped: "danger", Unreachable: "danger", Unknown: "neutral",
+  Failed: "danger", NotReady: "danger", Unhealthy: "danger", Stopped: "danger", Unreachable: "danger", Down: "danger", Unknown: "neutral",
 };
 export type StatusBadgeProps = { status: string; label?: string };
 export function StatusBadge({ status, label }: StatusBadgeProps) {
@@ -129,6 +129,16 @@ export function Tabs({ items, value, onChange }: TabsProps) {
           {t.count !== undefined && <span className="sk-tab__count">{t.count}</span>}
         </button>
       ))}
+    </div>
+  );
+}
+
+/* ---------- Skeleton ---------- */
+/** Placeholder blocks shown while content loads for the first time. */
+export function Skeleton({ rows = 3 }: { rows?: number }) {
+  return (
+    <div className="sk-stack" aria-busy="true" aria-label="Loading">
+      {Array.from({ length: rows }, (_, i) => <div key={i} className="sk-skeleton" />)}
     </div>
   );
 }

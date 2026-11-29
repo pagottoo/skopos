@@ -216,4 +216,5 @@ body { background: var(--bg-000); }
 .sk-grid--main-aside { grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); }
 @media (max-width: 1100px) { .sk-grid--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sk-grid--3, .sk-grid--main-aside { grid-template-columns: 1fr; } }
 .sk-stack { display: flex; flex-direction: column; gap: var(--space-3); }
+.sk-skeleton { height: var(--row-h); border-radius: var(--radius-md); background: var(--bg-300); }
 .sk-row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }

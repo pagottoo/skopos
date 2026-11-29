@@ -123,14 +123,14 @@ export function Meter({ label, value, max = 100, display, thresholds = { warn: 7
 
 /* ---------- LogViewer ---------- */
 export type LogLine = { ts: string; level?: "info" | "warn" | "error" | "debug"; msg: string };
-export type LogViewerProps = { title: string; lines: LogLine[]; height?: number | string; following?: boolean; onToggleFollow?: () => void; highlight?: string; toolbar?: React.ReactNode };
+export type LogViewerProps = { title: string; lines: LogLine[]; height?: number | string; following?: boolean; onToggleFollow?: () => void; onDownload?: () => void; highlight?: string; toolbar?: React.ReactNode };
 function mark(msg: string, q?: string) {
   if (!q) return msg;
   const i = msg.toLowerCase().indexOf(q.toLowerCase());
   if (i < 0) return msg;
   return <>{msg.slice(0, i)}<mark className="sk-log__mark">{msg.slice(i, i + q.length)}</mark>{msg.slice(i + q.length)}</>;
 }
-export function LogViewer({ title, lines, height = 320, following = true, onToggleFollow, highlight, toolbar }: LogViewerProps) {
+export function LogViewer({ title, lines, height = 320, following = true, onToggleFollow, onDownload, highlight, toolbar }: LogViewerProps) {
   const ref = React.useRef<HTMLDivElement>(null);
   React.useEffect(() => { if (following && ref.current) ref.current.scrollTop = ref.current.scrollHeight; }, [lines, following]);
   return (
@@ -140,7 +140,7 @@ export function LogViewer({ title, lines, height = 320, following = true, onTogg
         <span style={{ flex: 1 }} />
         {toolbar}
         <Button size="sm" variant="ghost" icon={following ? <Pause /> : <Play />} onClick={onToggleFollow}>{following ? "Pause" : "Follow"}</Button>
-        <Button size="sm" variant="ghost" iconOnly icon={<Download />} aria-label="Download logs" />
+        {onDownload && <Button size="sm" variant="ghost" iconOnly icon={<Download />} aria-label="Download logs" onClick={onDownload} />}
       </div>
       <div className="sk-log__body" ref={ref} style={{ height }} role="log" aria-live={following ? "polite" : "off"}>
         {lines.map((l, i) => (
