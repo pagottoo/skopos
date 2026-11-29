@@ -4,6 +4,7 @@ import { etcdHealth, etcdSummary, memberRole } from "./etcd";
 
 const member = (over: Partial<EtcdMember>): EtcdMember => ({
   hostname: "cp",
+  nodeId: "cp",
   id: "1",
   leader: false,
   learner: false,

@@ -136,8 +136,8 @@ func TestEveryAPIPathIsDeniedWithoutPermission(t *testing.T) {
 func TestJSONShape(t *testing.T) {
 	h := newTestHandler(fake.New())
 	cases := map[string][]string{
-		"/api/v1/contexts/demo/etcd":       {`"members":[`, `"dbSizeBytes":`, `"alarms":[]`},
-		"/api/v1/contexts/demo/nodes/cp-1": {`"hostname":"cp-1"`, `"talosVersion":`, `"memoryTotalBytes":`, `"unmetConditions":[]`},
+		"/api/v1/contexts/demo/etcd":       {`"members":[`, `"nodeId":"cp-1"`, `"dbSizeBytes":`, `"alarms":[]`},
+		"/api/v1/contexts/demo/nodes/cp-1": {`"id":"cp-1"`, `"hostname":"cp-1"`, `"talosVersion":`, `"memoryTotalBytes":`, `"unmetConditions":[]`},
 	}
 	for path, wants := range cases {
 		rec := get(t, h, path)

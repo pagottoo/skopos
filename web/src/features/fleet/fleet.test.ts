@@ -4,6 +4,7 @@ import { clusterHealth, filterNodes, nodeStatus, sortNodes, summarize } from "./
 
 function node(over: Partial<Node>): Node {
   return {
+    id: "n",
     hostname: "n",
     role: "worker",
     addresses: ["10.0.0.1"],
@@ -23,6 +24,7 @@ const cp1 = node({ hostname: "cp-1", role: "controlplane", addresses: ["10.5.0.2
 const w1 = node({ hostname: "worker-1", addresses: ["10.5.0.5"], talosVersion: "v1.9.4", cpuUsage: 0.6 });
 const w10 = node({ hostname: "worker-10", addresses: ["10.5.0.14"], cpuUsage: 0.4 });
 const down: Node = {
+  id: "worker-2",
   hostname: "worker-2",
   role: "worker",
   addresses: ["10.5.0.6"],

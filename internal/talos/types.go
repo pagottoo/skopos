@@ -18,6 +18,10 @@ type Cluster struct {
 // Node is one row of the fleet table. When the node could not be queried,
 // Error is set and the fields that come from the node itself are empty.
 type Node struct {
+	// ID identifies the node in API paths. It is stable while the node is in
+	// the cluster and is always set, even for a node that cannot be reached.
+	// For a real cluster it is the address Skopos uses to reach the node.
+	ID             string   `json:"id"`
 	Hostname       string   `json:"hostname"`
 	Role           string   `json:"role"`
 	Addresses      []string `json:"addresses"`
@@ -107,7 +111,9 @@ type Etcd struct {
 }
 
 type EtcdMember struct {
-	Hostname    string `json:"hostname"`
+	Hostname string `json:"hostname"`
+	// NodeID is the Node.ID of the member's node, for linking to it.
+	NodeID      string `json:"nodeId"`
 	ID          string `json:"id"`
 	Leader      bool   `json:"leader"`
 	Learner     bool   `json:"learner"`

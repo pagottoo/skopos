@@ -13,6 +13,8 @@ export type ContextList = {
 export type Role = "controlplane" | "worker";
 
 export type Node = {
+  /** Identifies the node in API and UI paths. Always set, even when the node is unreachable. */
+  id: string;
   hostname: string;
   role: Role;
   addresses: string[];
@@ -84,6 +86,8 @@ export type Disks = {
 
 export type EtcdMember = {
   hostname: string;
+  /** The id of the member's node. */
+  nodeId: string;
   id: string;
   leader: boolean;
   learner: boolean;

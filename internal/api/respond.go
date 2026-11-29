@@ -41,6 +41,11 @@ func writeReaderError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, talos.ErrNotFound):
 		writeError(w, http.StatusNotFound, "not_found", err.Error())
+	case errors.Is(err, context.Canceled):
+		// The client went away. 499 is the conventional "client closed
+		// request" status; nobody reads the body, but the log shows it was
+		// not an upstream failure.
+		writeError(w, 499, "canceled", err.Error())
 	case errors.Is(err, context.DeadlineExceeded):
 		writeError(w, http.StatusGatewayTimeout, "timeout", err.Error())
 	default:

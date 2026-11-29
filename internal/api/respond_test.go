@@ -21,6 +21,7 @@ func TestWriteReaderErrorMapsErrorsToStatusAndCode(t *testing.T) {
 	}{
 		{"not found", fmt.Errorf("node %q: %w", "x", talos.ErrNotFound), http.StatusNotFound, "not_found"},
 		{"timeout", fmt.Errorf("query: %w", context.DeadlineExceeded), http.StatusGatewayTimeout, "timeout"},
+		{"client went away", fmt.Errorf("query: %w", context.Canceled), 499, "canceled"},
 		{"anything else", errors.New("connection refused"), http.StatusBadGateway, "upstream_error"},
 	}
 	for _, tc := range cases {

@@ -19,6 +19,8 @@ var ErrNotFound = errors.New("not found")
 
 // Reader provides read-only access to the clusters in a talosconfig.
 //
+// The node parameter of every method is a Node.ID, as returned by Cluster.
+//
 // Slices in returned values must be non-nil so they encode as [] in JSON.
 type Reader interface {
 	Contexts() ContextList

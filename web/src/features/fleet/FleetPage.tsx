@@ -81,7 +81,7 @@ export function FleetPage() {
             {s.unreachable.length > 0 && (
               <Alert tone="danger" title={t.fleet.unreachableTitle(s.unreachable.length)}>
                 {s.unreachable.map((n) => (
-                  <div key={n.hostname}>
+                  <div key={n.id}>
                     {n.hostname}: <code className="sk-inline-code">{n.error}</code>
                   </div>
                 ))}

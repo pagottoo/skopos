@@ -17,7 +17,7 @@ const columns = (ctx: string): Column<Node>[] => [
     sortable: true,
     // A real link, so the node can be reached by keyboard and opened in a new tab.
     render: (n) => (
-      <a className="sk-link" href={nodePath(ctx, n.hostname)}>
+      <a className="sk-link" href={nodePath(ctx, n.id)}>
         {n.hostname}
       </a>
     ),
@@ -71,10 +71,10 @@ export function NodeTable({ ctx, nodes, sort, onSort }: NodeTableProps) {
     <DataTable
       columns={columns(ctx)}
       rows={nodes}
-      rowKey={(n) => n.hostname}
+      rowKey={(n) => n.id}
       sort={sort}
       onSort={onSort}
-      onRowClick={(n) => navigate(nodePath(ctx, n.hostname))}
+      onRowClick={(n) => navigate(nodePath(ctx, n.id))}
       empty={t.fleet.tableEmpty}
     />
   );

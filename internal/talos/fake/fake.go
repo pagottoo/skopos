@@ -20,11 +20,11 @@ const gib = 1 << 30
 // One worker is on an older Talos version and one is unreachable, so the UI
 // has version skew and a failure to render.
 var nodes = []talos.Node{
-	{Hostname: "cp-1", Role: talos.RoleControlPlane, Addresses: []string{"10.5.0.2"}, TalosVersion: "v1.9.5", KubeletVersion: "v1.32.3", Stage: "running", Ready: true, CPUUsage: 0.21, MemoryUsed: 3 * gib, MemoryTotal: 8 * gib, UptimeSeconds: 1_209_600},
-	{Hostname: "cp-2", Role: talos.RoleControlPlane, Addresses: []string{"10.5.0.3"}, TalosVersion: "v1.9.5", KubeletVersion: "v1.32.3", Stage: "running", Ready: true, CPUUsage: 0.18, MemoryUsed: 3 * gib, MemoryTotal: 8 * gib, UptimeSeconds: 1_209_540},
-	{Hostname: "cp-3", Role: talos.RoleControlPlane, Addresses: []string{"10.5.0.4"}, TalosVersion: "v1.9.5", KubeletVersion: "v1.32.3", Stage: "running", Ready: true, CPUUsage: 0.25, MemoryUsed: 4 * gib, MemoryTotal: 8 * gib, UptimeSeconds: 1_209_480},
-	{Hostname: "worker-1", Role: talos.RoleWorker, Addresses: []string{"10.5.0.5"}, TalosVersion: "v1.9.4", KubeletVersion: "v1.32.3", Stage: "running", Ready: true, CPUUsage: 0.62, MemoryUsed: 11 * gib, MemoryTotal: 16 * gib, UptimeSeconds: 2_592_000},
-	{Hostname: "worker-2", Role: talos.RoleWorker, Addresses: []string{"10.5.0.6"}, Error: "rpc error: code = Unavailable desc = connection refused"},
+	{ID: "cp-1", Hostname: "cp-1", Role: talos.RoleControlPlane, Addresses: []string{"10.5.0.2"}, TalosVersion: "v1.9.5", KubeletVersion: "v1.32.3", Stage: "running", Ready: true, CPUUsage: 0.21, MemoryUsed: 3 * gib, MemoryTotal: 8 * gib, UptimeSeconds: 1_209_600},
+	{ID: "cp-2", Hostname: "cp-2", Role: talos.RoleControlPlane, Addresses: []string{"10.5.0.3"}, TalosVersion: "v1.9.5", KubeletVersion: "v1.32.3", Stage: "running", Ready: true, CPUUsage: 0.18, MemoryUsed: 3 * gib, MemoryTotal: 8 * gib, UptimeSeconds: 1_209_540},
+	{ID: "cp-3", Hostname: "cp-3", Role: talos.RoleControlPlane, Addresses: []string{"10.5.0.4"}, TalosVersion: "v1.9.5", KubeletVersion: "v1.32.3", Stage: "running", Ready: true, CPUUsage: 0.25, MemoryUsed: 4 * gib, MemoryTotal: 8 * gib, UptimeSeconds: 1_209_480},
+	{ID: "worker-1", Hostname: "worker-1", Role: talos.RoleWorker, Addresses: []string{"10.5.0.5"}, TalosVersion: "v1.9.4", KubeletVersion: "v1.32.3", Stage: "running", Ready: true, CPUUsage: 0.62, MemoryUsed: 11 * gib, MemoryTotal: 16 * gib, UptimeSeconds: 2_592_000},
+	{ID: "worker-2", Hostname: "worker-2", Role: talos.RoleWorker, Addresses: []string{"10.5.0.6"}, Error: "rpc error: code = Unavailable desc = connection refused"},
 }
 
 var services = []talos.Service{
@@ -55,7 +55,7 @@ func reachableNode(ctxName, hostname string) (talos.Node, error) {
 	if err := checkContext(ctxName); err != nil {
 		return talos.Node{}, err
 	}
-	i := slices.IndexFunc(nodes, func(n talos.Node) bool { return n.Hostname == hostname })
+	i := slices.IndexFunc(nodes, func(n talos.Node) bool { return n.ID == hostname })
 	if i < 0 {
 		return talos.Node{}, fmt.Errorf("node %q: %w", hostname, talos.ErrNotFound)
 	}
@@ -82,9 +82,9 @@ func (Reader) Etcd(_ context.Context, ctxName string) (talos.Etcd, error) {
 	}
 	return talos.Etcd{
 		Members: []talos.EtcdMember{
-			{Hostname: "cp-1", ID: "8e9e05c52164694d", Leader: true, DBSizeBytes: 24_576_000},
-			{Hostname: "cp-2", ID: "91bc3c398fb3c146", DBSizeBytes: 24_571_904},
-			{Hostname: "cp-3", ID: "fd422379fda50e48", DBSizeBytes: 24_580_096},
+			{Hostname: "cp-1", NodeID: "cp-1", ID: "8e9e05c52164694d", Leader: true, DBSizeBytes: 24_576_000},
+			{Hostname: "cp-2", NodeID: "cp-2", ID: "91bc3c398fb3c146", DBSizeBytes: 24_571_904},
+			{Hostname: "cp-3", NodeID: "cp-3", ID: "fd422379fda50e48", DBSizeBytes: 24_580_096},
 		},
 		Alarms: []string{},
 	}, nil

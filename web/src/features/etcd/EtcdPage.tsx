@@ -25,7 +25,7 @@ const columns = (ctx: string): Column<EtcdMember>[] => [
     header: t.etcd.colNode,
     kind: "primary",
     render: (m) => (
-      <a className="sk-link" href={nodePath(ctx, m.hostname)}>
+      <a className="sk-link" href={nodePath(ctx, m.nodeId)}>
         {m.hostname}
       </a>
     ),
