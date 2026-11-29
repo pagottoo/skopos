@@ -21,6 +21,8 @@ func newTestHandler(r talos.Reader) http.Handler {
 		AllowedHosts: map[string]bool{"example.com": true},
 		UI:           fstest.MapFS{"index.html": {Data: []byte("<html>app</html>")}},
 		Timeout:      time.Second,
+		Demo:         true,
+		Version:      "test",
 	})
 }
 
@@ -71,6 +73,9 @@ func TestSession(t *testing.T) {
 	got := decode[sessionResponse](t, rec)
 	if got.Name != "local" || !slices.Equal(got.Permissions, []string{"read"}) {
 		t.Fatalf("got %+v, want local with [read]", got)
+	}
+	if !got.Demo || got.Version != "test" {
+		t.Fatalf("got demo=%v version=%q, want true and test", got.Demo, got.Version)
 	}
 }
 

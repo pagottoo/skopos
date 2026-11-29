@@ -14,11 +14,15 @@ type Config struct {
 	AllowedHosts map[string]bool
 	UI           fs.FS         // built frontend; nil serves no UI
 	Timeout      time.Duration // limit for each non-streaming query
+	Demo         bool          // true when serving built-in demo data
+	Version      string        // shown in the UI
 }
 
 type Server struct {
 	reader  talos.Reader
 	timeout time.Duration
+	demo    bool
+	version string
 }
 
 type route struct {
@@ -48,7 +52,7 @@ func (s *Server) routes() []route {
 //
 // Middleware order, outermost first: host check, identity, request log.
 func New(cfg Config) http.Handler {
-	s := &Server{reader: cfg.Reader, timeout: cfg.Timeout}
+	s := &Server{reader: cfg.Reader, timeout: cfg.Timeout, demo: cfg.Demo, version: cfg.Version}
 
 	mux := http.NewServeMux()
 	for _, rt := range s.routes() {

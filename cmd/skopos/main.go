@@ -21,6 +21,9 @@ import (
 	"github.com/pagottoo/skopos/web"
 )
 
+// version is replaced at release time with -ldflags "-X main.version=...".
+var version = "dev"
+
 func main() {
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "skopos:", err)
@@ -55,6 +58,8 @@ func run() error {
 		AllowedHosts: hosts,
 		UI:           ui,
 		Timeout:      10 * time.Second,
+		Demo:         *demo,
+		Version:      version,
 	})
 
 	// Cancelling ctx ends open log streams, so shutdown is not held up by them.
