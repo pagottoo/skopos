@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"slices"
 	"strings"
 	"sync"
@@ -155,18 +154,4 @@ func first[T any](messages []T) (T, error) {
 		return zero, errEmptyResponse
 	}
 	return messages[0], nil
-}
-
-func (r *Reader) Logs(ctx context.Context, contextName, node, service string) (io.ReadCloser, error) {
-	if _, err := r.clientFor(contextName); err != nil {
-		return nil, err
-	}
-	return nil, errors.New("not implemented")
-}
-
-func (r *Reader) Dmesg(ctx context.Context, contextName, node string) (io.ReadCloser, error) {
-	if _, err := r.clientFor(contextName); err != nil {
-		return nil, err
-	}
-	return nil, errors.New("not implemented")
 }
