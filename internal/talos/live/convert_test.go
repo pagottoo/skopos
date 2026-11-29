@@ -2,6 +2,7 @@ package live
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/pagottoo/skopos/internal/talos"
@@ -161,5 +162,65 @@ func TestBuildEtcdMarksMembersWithoutStatus(t *testing.T) {
 		func(uint64) string { return "x" })
 	if got.Members[0].Error == "" {
 		t.Fatal("member without status has no error")
+	}
+}
+
+func TestKubeletVersionFromImages(t *testing.T) {
+	// As a Talos 1.9 node lists them: by tag, by digest and by bare ID.
+	real := []string{
+		"gcr.io/etcd-development/etcd:v3.5.19",
+		"gcr.io/etcd-development/etcd@sha256:c415170328bbb2cb497c79dbd8494b1c8d58886dccf95fbfdd3845c13c6d1ca3",
+		"ghcr.io/siderolabs/kubelet:v1.32.3",
+		"ghcr.io/siderolabs/kubelet@sha256:0b4bea893ea2eb8e41b5d7bc1dc04359060d5e32aba5f609d0c4994590a074a2",
+		"sha256:0b4bea893ea2eb8e41b5d7bc1dc04359060d5e32aba5f609d0c4994590a074a2",
+	}
+	if got := kubeletVersionFromImages(real); got != "v1.32.3" {
+		t.Errorf("got %q", got)
+	}
+	if got := kubeletVersionFromImages(append(real, "mirror.example:5000/kubelet:v1.32.3")); got != "v1.32.3" {
+		t.Errorf("same version twice: got %q", got)
+	}
+	if got := kubeletVersionFromImages(append(real, "ghcr.io/siderolabs/kubelet:v1.31.0")); got != "" {
+		t.Errorf("two versions: got %q, want none", got)
+	}
+	if got := kubeletVersionFromImages([]string{"example.com/not-kubelet:v1.0.0", "example.com/kubelet/other:v2.0.0"}); got != "" {
+		t.Errorf("no kubelet image: got %q", got)
+	}
+	if got := kubeletVersionFromImages(nil); got != "" {
+		t.Errorf("no images: got %q", got)
+	}
+}
+
+func TestConfigNodes(t *testing.T) {
+	cases := []struct {
+		name             string
+		nodes, endpoints []string
+		want             []string
+	}{
+		{"nodes win", []string{"10.0.0.5"}, []string{"10.0.0.1"}, []string{"10.0.0.5"}},
+		{"endpoints lose their port", nil, []string{"127.0.0.1:54694", "10.0.0.1", "cp.example.com:50000"}, []string{"127.0.0.1", "10.0.0.1", "cp.example.com"}},
+		{"IPv6", nil, []string{"[fd00::1]:50000", "[fd00::2]", "fd00::3"}, []string{"fd00::1", "fd00::2", "fd00::3"}},
+		{"nothing", nil, nil, []string{}},
+	}
+	for _, tc := range cases {
+		got := configNodes(tc.nodes, tc.endpoints)
+		if got == nil || !slices.Equal(got, tc.want) {
+			t.Errorf("%s: got %#v, want %#v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestLinkUp(t *testing.T) {
+	cases := []struct{ operUp, operUnknown, carrier, want bool }{
+		{true, false, true, true},
+		{false, true, true, true},   // lo, flannel.1
+		{false, true, false, false}, // unknown and no carrier
+		{false, false, false, false},
+		{false, false, true, false}, // e.g. dormant
+	}
+	for _, tc := range cases {
+		if got := linkUp(tc.operUp, tc.operUnknown, tc.carrier); got != tc.want {
+			t.Errorf("%+v: got %v", tc, got)
+		}
 	}
 }

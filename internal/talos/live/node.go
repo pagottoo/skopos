@@ -3,7 +3,9 @@ package live
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"sync"
 	"time"
@@ -12,7 +14,6 @@ import (
 	"github.com/siderolabs/talos/pkg/machinery/api/common"
 	machineapi "github.com/siderolabs/talos/pkg/machinery/api/machine"
 	"github.com/siderolabs/talos/pkg/machinery/client"
-	"github.com/siderolabs/talos/pkg/machinery/constants"
 	"github.com/siderolabs/talos/pkg/machinery/resources/config"
 	"github.com/siderolabs/talos/pkg/machinery/resources/hardware"
 	"github.com/siderolabs/talos/pkg/machinery/resources/k8s"
@@ -164,19 +165,28 @@ func kubeletVersion(ctx context.Context, c *client.Client) string {
 	if ks, err := safe.StateGetByID[*k8s.KubeletStatus](ctx, c.COSI, k8s.KubeletID); err == nil && ks.TypedSpec().Image != "" {
 		return versionFromImage(ks.TypedSpec().Image)
 	}
-	// Older Talos: the kubelet runs as a container in the system namespace.
-	resp, err := c.Containers(ctx, constants.SystemContainerdNamespace, common.ContainerDriver_CONTAINERD)
+	// Older Talos. The container list is no help: its "system" namespace is
+	// the system containerd (apid, trustd), while the kubelet runs in the
+	// "system" namespace of the CRI containerd, which only the image list
+	// reaches.
+	// ponytail: ImageList is deprecated in favour of the image service, which
+	// the old servers this path is for do not have. Drop this fallback when
+	// Talos versions before 1.14 no longer matter.
+	stream, err := c.ImageList(ctx, common.ContainerdNamespace_NS_SYSTEM)
 	if err != nil {
 		return ""
 	}
-	for _, m := range resp.GetMessages() {
-		for _, container := range m.GetContainers() {
-			if container.GetId() == "kubelet" {
-				return versionFromImage(container.GetImage())
-			}
+	var names []string
+	for {
+		image, err := stream.Recv()
+		if errors.Is(err, io.EOF) {
+			return kubeletVersionFromImages(names)
 		}
+		if err != nil {
+			return ""
+		}
+		names = append(names, image.GetName())
 	}
-	return ""
 }
 
 func (r *Reader) Cluster(ctx context.Context, contextName string) (talos.Cluster, error) {

@@ -1,4 +1,4 @@
-.PHONY: dev dev-api dev-web test lint build web
+.PHONY: dev dev-api dev-web test lint build web integration
 
 # Backend on :8080 with demo data, frontend on :5173 with hot reload.
 dev: web/node_modules
@@ -28,3 +28,7 @@ lint: web/node_modules
 
 build: web
 	go build -o bin/skopos ./cmd/skopos
+
+# Needs Docker and talosctl. Creates and destroys a two-node Talos cluster.
+integration:
+	hack/integration.sh

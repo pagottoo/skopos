@@ -95,7 +95,8 @@ func (r *Reader) Network(ctx context.Context, contextName, node string) (talos.N
 			Name: l.Metadata().ID(),
 			MAC:  spec.HardwareAddr.String(),
 			MTU:  int(spec.MTU),
-			Up:   spec.OperationalState == nethelpers.OperStateUp,
+			Up: linkUp(spec.OperationalState == nethelpers.OperStateUp,
+				spec.OperationalState == nethelpers.OperStateUnknown, spec.LinkState),
 		})
 	}
 	slices.SortFunc(out.Links, func(a, b talos.Link) int { return cmp.Compare(a.Name, b.Name) })

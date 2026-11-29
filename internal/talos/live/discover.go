@@ -67,9 +67,9 @@ func (r *Reader) nodes(ctx context.Context, c *client.Client, contextName string
 			}
 			refs = append(refs, ref)
 		}
-	case code == codes.PermissionDenied || code == codes.Unimplemented:
-		// The endpoint does not serve the member list (an old or restricted
-		// API): use the talosconfig below.
+	case code == codes.Unimplemented || isUnsupportedType(err):
+		// The endpoint does not serve the member list: use the talosconfig
+		// below. Any other refusal is the user's role and is reported.
 	default:
 		return nil, fmt.Errorf("discover nodes: %w", rpcErr(ctx, err))
 	}
@@ -79,11 +79,7 @@ func (r *Reader) nodes(ctx context.Context, c *client.Client, contextName string
 	// endpoints. Their hostname and role are asked of each node later.
 	if len(refs) == 0 {
 		cfgCtx := c.GetConfigContext()
-		names := cfgCtx.Nodes
-		if len(names) == 0 {
-			names = cfgCtx.Endpoints
-		}
-		for _, name := range names {
+		for _, name := range configNodes(cfgCtx.Nodes, cfgCtx.Endpoints) {
 			refs = append(refs, nodeRef{ID: name, Hostname: name, Addresses: []string{name}})
 		}
 	}

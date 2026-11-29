@@ -144,6 +144,13 @@ func rpcErr(ctx context.Context, err error) error {
 	return err
 }
 
+// isUnsupportedType reports whether a resource call failed because the node's
+// Talos version does not have that resource type. Talos answers this with
+// PermissionDenied, like a real refusal; only the message tells them apart.
+func isUnsupportedType(err error) bool {
+	return client.StatusCode(err) == codes.PermissionDenied && strings.Contains(err.Error(), "is not supported")
+}
+
 // errEmptyResponse is returned when a Talos call succeeds with no message.
 var errEmptyResponse = errors.New("empty response from Talos")
 

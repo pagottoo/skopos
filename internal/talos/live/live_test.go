@@ -7,10 +7,28 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
+
 	"github.com/pagottoo/skopos/internal/talos"
 )
 
 var _ talos.Reader = (*Reader)(nil)
+
+func TestIsUnsupportedType(t *testing.T) {
+	// The first message is what a Talos 1.9 node answers for a 1.14 type.
+	cases := map[error]bool{
+		status.Error(codes.PermissionDenied, `resource type "KubeletStatuses.kubernetes.talos.dev" is not supported`): true,
+		status.Error(codes.PermissionDenied, "not authorized"):                                                        false,
+		status.Error(codes.NotFound, "resource is not supported"):                                                     false,
+		errors.New("is not supported"):                                                                                false,
+	}
+	for err, want := range cases {
+		if got := isUnsupportedType(err); got != want {
+			t.Errorf("%v: got %v, want %v", err, got, want)
+		}
+	}
+}
 
 func TestNewReportsContextsSortedWithTheCurrentOneAsDefault(t *testing.T) {
 	r, err := New(writeConfig(t, validConfig), "")

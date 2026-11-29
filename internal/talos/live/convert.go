@@ -1,6 +1,8 @@
 package live
 
 import (
+	"net"
+	"slices"
 	"strings"
 
 	"github.com/pagottoo/skopos/internal/talos"
@@ -54,6 +56,53 @@ func versionFromImage(image string) string {
 		return ""
 	}
 	return tag
+}
+
+// kubeletVersionFromImages finds the kubelet version among the names of the
+// images a node holds, for Talos versions that do not report it. It returns ""
+// unless exactly one version is there: after a Kubernetes upgrade the old
+// image can still be around, and no version is better than the wrong one.
+func kubeletVersionFromImages(names []string) string {
+	var versions []string
+	for _, name := range names {
+		repo, _, _ := strings.Cut(name, "@")
+		repo = repo[strings.LastIndex(repo, "/")+1:]
+		if repo, _, _ = strings.Cut(repo, ":"); repo != "kubelet" {
+			continue
+		}
+		if v := versionFromImage(name); v != "" && !slices.Contains(versions, v) {
+			versions = append(versions, v)
+		}
+	}
+	if len(versions) != 1 {
+		return ""
+	}
+	return versions[0]
+}
+
+// configNodes returns the node addresses a talosconfig context gives when the
+// cluster has no member list: its nodes, or else its endpoints. An endpoint
+// may carry a port ("10.0.0.1:50000"), which Talos rejects in a node target.
+func configNodes(nodes, endpoints []string) []string {
+	if len(nodes) > 0 {
+		return slices.Clone(nodes)
+	}
+	hosts := make([]string, 0, len(endpoints))
+	for _, e := range endpoints {
+		if host, _, err := net.SplitHostPort(e); err == nil {
+			e = host
+		}
+		hosts = append(hosts, strings.Trim(e, "[]"))
+	}
+	return hosts
+}
+
+// linkUp reports whether a network link works. The kernel reports the
+// operational state "unknown" for links whose driver does not track it, such
+// as the loopback and VXLAN interfaces; those count as up when they have
+// carrier.
+func linkUp(operUp, operUnknown, carrier bool) bool {
+	return operUp || (operUnknown && carrier)
 }
 
 // talosVersionFromOS extracts the version from a cluster member's operating
