@@ -1,8 +1,9 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useContexts } from "../api/queries";
-import { Alert, Button, Card } from "../components";
+import { Alert, Button } from "../components";
 import { EtcdPage } from "../features/etcd/EtcdPage";
 import { FleetPage } from "../features/fleet/FleetPage";
+import { NodePage } from "../features/node/NodePage";
 import { t } from "../i18n/en";
 import { fleetPath } from "./paths";
 import { Shell } from "./Shell";
@@ -36,10 +37,6 @@ function DefaultContextRedirect() {
   return <Navigate to={fleetPath(contexts.data.default)} replace />;
 }
 
-function NotBuiltYet() {
-  return <Card>{t.common.notBuiltYet}</Card>;
-}
-
 export function AppRoutes() {
   return (
     <Routes>
@@ -47,7 +44,7 @@ export function AppRoutes() {
       <Route path="/c/:ctx" element={<Shell />}>
         <Route index element={<FleetPage />} />
         <Route path="etcd" element={<EtcdPage />} />
-        <Route path="nodes/:node/:tab?" element={<NotBuiltYet />} />
+        <Route path="nodes/:node/:tab?" element={<NodePage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

@@ -3,7 +3,6 @@ export const t = {
   common: {
     loading: "Loading…",
     tryAgain: "Try again",
-    notBuiltYet: "This screen is not built yet.",
     missing: "—",
     reload: "Reload",
     updated: (seconds: number) =>
