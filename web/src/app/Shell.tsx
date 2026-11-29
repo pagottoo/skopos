@@ -89,7 +89,8 @@ export function Shell() {
         session.data && (
           <div className="sk-stack">
             <span>skopos {session.data.version}</span>
-            {session.data.demo && <Badge tone="info">{t.shell.demoMode}</Badge>}
+            {/* The span keeps the badge at its own width inside the stretching stack. */}
+            {session.data.demo && <span><Badge tone="info">{t.shell.demoMode}</Badge></span>}
           </div>
         )
       }

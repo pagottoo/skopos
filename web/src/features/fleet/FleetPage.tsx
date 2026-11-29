@@ -99,11 +99,15 @@ export function FleetPage() {
         subtitle={t.fleet.tableCount(shown.length, s.total)}
         actions={
           <>
+            {/* Uncontrolled on purpose: the URL updates asynchronously, and a
+                controlled input bound to it drops characters when typing fast.
+                The key resets the box when the context changes. */}
             <Input
+              key={ctx}
               search
               aria-label={t.fleet.filterLabel}
               placeholder={t.fleet.filterPlaceholder}
-              value={filter.q}
+              defaultValue={filter.q}
               onChange={(e) => setParam({ q: e.target.value })}
             />
             <Select

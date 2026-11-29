@@ -39,7 +39,7 @@ export function DataTable<T extends Record<string, any>>({ columns, rows, rowKey
                   {c.sortable && onSort ? (
                     <button type="button" className="sk-table__sort" onClick={() => onSort(c.key)}>
                       {c.header}
-                      <span className="sk-table__sort-dir" aria-hidden="true">{active ? (active.dir === "asc" ? "↑" : "↓") : ""}</span>
+                      {active && <span className="sk-table__sort-dir" aria-hidden="true">{active.dir === "asc" ? "↑" : "↓"}</span>}
                     </button>
                   ) : c.header}
                 </th>

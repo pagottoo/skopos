@@ -1,4 +1,7 @@
 /* Skopos — component styles. Every value is a token from tokens.css; no raw colors here. */
+/* Page frame: the shell is height: 100%, so its ancestors must fill the viewport. */
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--bg-000); }
 .sk-root, .sk-root * { box-sizing: border-box; }
 .sk-root { font-family: var(--font-sans); font-size: 14px; line-height: 20px; color: var(--ink-100); background: var(--bg-100); -webkit-font-smoothing: antialiased; }
 .sk-mono { font-family: var(--font-mono); }
@@ -71,7 +74,7 @@
 .sk-table__sort { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: var(--space-1); }
 .sk-table__sort:hover { color: var(--ink-100); }
 .sk-table__sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
-.sk-table__sort-dir { display: inline-block; width: 1em; color: var(--beacon-text); }
+.sk-table__sort-dir { color: var(--beacon-text); }
 .sk-table tbody tr:hover td { background: var(--bg-300); }
 .sk-table tbody tr[aria-selected="true"] td { background: var(--beacon-subtle); }
 .sk-table tbody tr:last-child td { border-bottom: 0; }
