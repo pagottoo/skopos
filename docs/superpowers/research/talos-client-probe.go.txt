@@ -1,0 +1,872 @@
+// Reference code, not part of the build (hence the .txt suffix).
+//
+// It compiles against github.com/siderolabs/talos/pkg/machinery v1.14.7 with
+// these direct dependencies:
+//
+//	github.com/siderolabs/talos/pkg/machinery v1.14.7
+//	github.com/cosi-project/runtime v1.16.3
+//	github.com/hashicorp/go-multierror v1.1.1
+//	google.golang.org/grpc v1.83.2
+//	google.golang.org/protobuf v1.36.12
+//
+// It has never been run against a cluster. Comments inside it are notes; the
+// companion file 2026-11-29-talos-client-api.md states what was actually
+// verified.
+//
+// To compile it again: create a module (go mod init probe), copy this file
+// into it as main.go, then run
+//
+//	go mod tidy
+//	go build ./... && go vet ./...
+
+// Compile-only probe: proves names and signatures of the Talos machinery
+// client API (v1.14.7) needed by Skopos. Never run.
+package main
+
+import (
+	"bufio"
+	"context"
+	"errors"
+	"io"
+	"os"
+	"time"
+
+	"github.com/cosi-project/runtime/pkg/safe"
+	"github.com/cosi-project/runtime/pkg/state"
+	"github.com/hashicorp/go-multierror"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/backoff"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/keepalive"
+	"google.golang.org/protobuf/types/known/emptypb"
+
+	"github.com/siderolabs/talos/pkg/machinery/api/common"
+	machineapi "github.com/siderolabs/talos/pkg/machinery/api/machine"
+	storageapi "github.com/siderolabs/talos/pkg/machinery/api/storage"
+	"github.com/siderolabs/talos/pkg/machinery/client"
+	clientconfig "github.com/siderolabs/talos/pkg/machinery/client/config"
+	"github.com/siderolabs/talos/pkg/machinery/client/multiplex"
+	"github.com/siderolabs/talos/pkg/machinery/config/machine"
+	"github.com/siderolabs/talos/pkg/machinery/constants"
+	"github.com/siderolabs/talos/pkg/machinery/nethelpers"
+	"github.com/siderolabs/talos/pkg/machinery/resources/block"
+	"github.com/siderolabs/talos/pkg/machinery/resources/cluster"
+	"github.com/siderolabs/talos/pkg/machinery/resources/config"
+	"github.com/siderolabs/talos/pkg/machinery/resources/etcd"
+	"github.com/siderolabs/talos/pkg/machinery/resources/hardware"
+	"github.com/siderolabs/talos/pkg/machinery/resources/k8s"
+	"github.com/siderolabs/talos/pkg/machinery/resources/network"
+	"github.com/siderolabs/talos/pkg/machinery/resources/perf"
+	"github.com/siderolabs/talos/pkg/machinery/resources/runtime"
+	"github.com/siderolabs/talos/pkg/machinery/resources/v1alpha1"
+)
+
+func use(...any) {}
+
+// ---- Section 2: talosconfig ----
+
+// s2DefaultPaths: the same search order talosctl uses when --talosconfig is empty.
+func s2DefaultPaths() ([]string, error) {
+	paths, err := clientconfig.GetDefaultPaths() // $TALOSCONFIG, $TALOS_HOME|~/.talos/config, /var/run/secrets/talos.dev/config
+	if err != nil {
+		return nil, err
+	}
+
+	out := make([]string, 0, len(paths))
+	for _, p := range paths {
+		var writable bool = p.WriteAllowed
+		use(writable)
+		out = append(out, p.Path)
+	}
+
+	use(constants.TalosConfigEnvVar, constants.TalosHomeEnvVar, constants.TalosDir, constants.TalosconfigFilename, constants.ServiceAccountMountPath)
+
+	return out, nil
+}
+
+// s2OpenSideEffecting: what talosctl does. WARNING: creates the file (and parent dir) if missing.
+func s2OpenSideEffecting(path string) (*clientconfig.Config, error) {
+	cfg, err := clientconfig.Open(path) // "" => default path rules
+	if err != nil {
+		return nil, err
+	}
+
+	var from clientconfig.Path = cfg.Path()
+	use(from.Path)
+
+	return cfg, nil
+}
+
+// s2OpenReadOnly: no side effects; a missing file is an *fs.PathError from os.ReadFile.
+func s2OpenReadOnly(path string) (names []string, current string, err error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, "", err
+	}
+
+	cfg, err := clientconfig.FromBytes(b) // empty input => err == io.EOF (yaml decoder), cfg non-nil but empty
+	if err != nil && !errors.Is(err, io.EOF) {
+		return nil, "", err
+	}
+
+	current = cfg.Context
+	names = []string{}
+
+	for name, c := range cfg.Contexts { // map[string]*clientconfig.Context, c may be nil for "name: ~"
+		if c == nil {
+			continue
+		}
+
+		var (
+			endpoints []string = c.Endpoints
+			nodes     []string = c.Nodes
+			clusterNm string   = c.Cluster // Omni/proxy cluster name, usually empty
+			proxyURL  string   = c.ProxyURL
+			ca, crt   string   = c.CA, c.Crt // base64 PEM; c.Key is the secret
+		)
+
+		use(endpoints, nodes, clusterNm, proxyURL, ca, crt, c.Auth.Basic, c.Auth.SideroV1)
+		names = append(names, name)
+	}
+
+	return names, current, nil
+}
+
+// s2ClientForContext builds a client for one named context.
+func s2ClientForContext(ctx context.Context, cfg *clientconfig.Config, name string, dialOpts ...grpc.DialOption) (*client.Client, error) {
+	c, err := client.New(ctx, // ctx is ignored by New (parameter is named _); New does not dial (grpc.NewClient is lazy)
+		client.WithConfig(cfg),
+		client.WithContextName(name), // unknown name => New fails with "failed to determine endpoints" (observed), so validate the name first
+		client.WithDefaultGRPCDialOptions(),
+		client.WithGRPCDialOptions(dialOpts...),
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	var (
+		endpoints []string              = c.GetEndpoints()
+		cc        *clientconfig.Context = c.GetConfigContext()
+		clusterNm string                = c.GetClusterName()
+	)
+
+	use(endpoints, cc, clusterNm)
+
+	return c, nil
+}
+
+// ---- Section 3: targeting nodes ----
+
+func s3OneNode(ctx context.Context, c *client.Client, node string) (string, error) {
+	resp, err := c.Version(client.WithNode(ctx, node)) // gRPC metadata "node": proxied one-to-one, no aggregation
+	if err != nil {
+		return "", err
+	}
+
+	return resp.Messages[0].Version.Tag, nil
+}
+
+// s3ManyClientSide is the supported way: one WithNode call per node, fanned out client-side.
+func s3ManyClientSide(ctx context.Context, c *client.Client, nodes []string) map[string]error {
+	errs := map[string]error{}
+
+	for r := range multiplex.Unary(ctx, nodes, func(ctx context.Context) (*machineapi.VersionResponse, error) {
+		return c.Version(ctx)
+	}) {
+		var (
+			node    string                      = r.Node
+			payload *machineapi.VersionResponse = r.Payload
+		)
+
+		use(payload)
+		errs[node] = r.Err
+	}
+
+	return errs
+}
+
+// s3ManyServerSide uses the DEPRECATED "nodes" metadata (apid aggregation).
+func s3ManyServerSide(ctx context.Context, c *client.Client, nodes []string) error {
+	//nolint:staticcheck // deprecated on purpose: documents the legacy path
+	resp, err := c.Version(client.WithNodes(ctx, nodes...))
+	// resp holds only the successful nodes (nil if all failed); err is a *multierror.Error of *client.NodeError.
+	if resp != nil {
+		for _, m := range resp.Messages {
+			var hostname string = m.Metadata.GetHostname() // the node string as passed in "nodes"; Metadata is nil without WithNodes
+			use(hostname, m.Version.Tag)
+		}
+	}
+
+	var merr *multierror.Error
+	if errors.As(err, &merr) {
+		for _, e := range merr.Errors {
+			var ne *client.NodeError
+			if errors.As(e, &ne) {
+				var (
+					node string     = ne.Node
+					code codes.Code = client.StatusCode(ne.Err)
+				)
+
+				use(node, code)
+			}
+		}
+	}
+
+	return err
+}
+
+// ---- Section 4: cluster discovery ----
+
+func s4Members(ctx context.Context, c *client.Client) error {
+	var st state.State = c.COSI
+
+	members, err := safe.StateListAll[*cluster.Member](ctx, st) // namespace "cluster", type Members.cluster.talos.dev
+	if err != nil {
+		return err
+	}
+
+	for m := range members.All() {
+		spec := m.TypedSpec()
+
+		var (
+			id        string       = m.Metadata().ID() // resource ID == node name
+			hostname  string       = spec.Hostname
+			nodeID    string       = spec.NodeID
+			mtype     machine.Type = spec.MachineType
+			role      string       = spec.MachineType.String() // "controlplane" | "worker" | "init" | "unknown"
+			isCP      bool         = spec.MachineType.IsControlPlane()
+			osVersion string       = spec.OperatingSystem // e.g. "Talos (v1.9.5)"
+		)
+
+		addrs := make([]string, 0, len(spec.Addresses))
+		for _, a := range spec.Addresses { // []netip.Addr
+			addrs = append(addrs, a.String())
+		}
+
+		use(id, hostname, nodeID, mtype, role, isCP, osVersion, addrs, spec.ControlPlane)
+	}
+
+	use(cluster.NamespaceName, cluster.MemberType, machine.TypeControlPlane, machine.TypeWorker, machine.TypeInit)
+
+	return nil
+}
+
+func s4ClusterName(ctx context.Context, c *client.Client) (string, error) {
+	info, err := safe.StateGetByID[*cluster.Info](ctx, c.COSI, cluster.InfoID) // cluster/Infos.cluster.talos.dev/current
+	if err != nil {
+		if state.IsNotFoundError(err) || client.StatusCode(err) == codes.PermissionDenied {
+			return "", nil
+		}
+
+		return "", err
+	}
+
+	use(info.TypedSpec().ClusterID)
+
+	return info.TypedSpec().ClusterName, nil
+}
+
+// s4NoDiscovery: per-node facts available when the Members list is empty.
+func s4NoDiscovery(ctx context.Context, c *client.Client, node string) error {
+	ctx = client.WithNode(ctx, node)
+
+	hn, err := safe.StateGetByID[*network.HostnameStatus](ctx, c.COSI, network.HostnameID)
+	if err != nil {
+		return err
+	}
+
+	mt, err := safe.StateGetByID[*config.MachineType](ctx, c.COSI, config.MachineTypeID)
+	if err != nil {
+		return err
+	}
+
+	na, err := safe.StateGetByID[*network.NodeAddress](ctx, c.COSI, network.NodeAddressCurrentID)
+	if err != nil {
+		return err
+	}
+
+	nn, err := safe.StateGetByID[*k8s.Nodename](ctx, c.COSI, k8s.NodenameID)
+	if err != nil {
+		return err
+	}
+
+	ident, err := safe.StateGetByID[*cluster.Identity](ctx, c.COSI, cluster.LocalIdentity)
+	if err != nil {
+		return err
+	}
+
+	var (
+		hostname string = hn.TypedSpec().Hostname
+		fqdn     string = hn.TypedSpec().FQDN()
+		role     string = mt.MachineType().String()
+		nodename string = nn.TypedSpec().Nodename
+		nodeID   string = ident.TypedSpec().NodeID
+	)
+
+	for _, p := range na.TypedSpec().Addresses { // []netip.Prefix
+		use(p.Addr().String())
+	}
+
+	use(hostname, fqdn, role, nodename, nodeID)
+
+	return nil
+}
+
+// ---- Section 5: per-node data ----
+
+func s5Versions(ctx context.Context, c *client.Client, node string) error {
+	ctx = client.WithNode(ctx, node)
+
+	v, err := c.Version(ctx)
+	if err != nil {
+		return err
+	}
+
+	var talosVersion string = v.Messages[0].Version.Tag
+	use(talosVersion, v.Messages[0].Platform.GetName())
+
+	// COSI alternative (Talos >= 1.10 only).
+	rv, err := safe.StateGetByID[*runtime.Version](ctx, c.COSI, "version")
+	if err == nil {
+		use(rv.TypedSpec().Version)
+	}
+
+	// Kubelet version = tag of the kubelet image. KubeletStatus exists only on Talos >= 1.14.
+	ks, err := safe.StateGetByID[*k8s.KubeletStatus](ctx, c.COSI, k8s.KubeletID)
+	if err == nil {
+		var image string = ks.TypedSpec().Image // "ghcr.io/siderolabs/kubelet:v1.35.0"
+		use(image)
+	}
+
+	// KubeletSpec has the same Image field on every version but is Sensitive => os:admin only.
+	kspec, err := safe.StateGetByID[*k8s.KubeletSpec](ctx, c.COSI, k8s.KubeletID)
+	if err == nil {
+		use(kspec.TypedSpec().Image)
+	} else if client.StatusCode(err) == codes.PermissionDenied {
+		use("reader role")
+	}
+
+	// Reader-safe fallback on every version: image of the kubelet container in the "system" namespace.
+	cs, err := c.Containers(ctx, constants.SystemContainerdNamespace, common.ContainerDriver_CONTAINERD)
+	if err != nil {
+		return err
+	}
+
+	for _, ci := range cs.Messages[0].Containers {
+		if ci.Id == "kubelet" {
+			use(ci.Image, ci.Status)
+		}
+	}
+
+	return nil
+}
+
+func s5MachineStatus(ctx context.Context, c *client.Client, node string) error {
+	ms, err := safe.StateGetByID[*runtime.MachineStatus](client.WithNode(ctx, node), c.COSI, runtime.MachineStatusID)
+	if err != nil {
+		return err
+	}
+
+	spec := ms.TypedSpec()
+
+	var (
+		stage string = spec.Stage.String() // "unknown","booting","installing","maintenance","running","rebooting","shutting down","resetting","upgrading"
+		ready bool   = spec.Status.Ready
+	)
+
+	for _, u := range spec.Status.UnmetConditions {
+		var name, reason string = u.Name, u.Reason
+		use(name, reason)
+	}
+
+	use(stage, ready, runtime.MachineStageRunning, runtime.NamespaceName, runtime.MachineStatusType)
+
+	return nil
+}
+
+// s5CPUMemUptime: CPU counters are cumulative since boot, so a usage ratio needs two samples.
+func s5CPUMemUptime(ctx context.Context, c *client.Client, node string) (cpu float64, used, total uint64, uptime time.Duration, err error) {
+	ctx = client.WithNode(ctx, node)
+
+	sample := func() (busy, all float64, boot uint64, err error) {
+		// No wrapper on *client.Client for SystemStat: use the raw gRPC client.
+		resp, err := c.MachineClient.SystemStat(ctx, &emptypb.Empty{})
+		if err != nil {
+			return 0, 0, 0, err
+		}
+
+		m := resp.Messages[0]
+		t := m.CpuTotal // *machineapi.CPUStat, values in seconds (USER_HZ already divided)
+		idle := t.Idle + t.Iowait
+		all = t.User + t.Nice + t.System + t.Idle + t.Iowait + t.Irq + t.SoftIrq + t.Steal
+
+		return all - idle, all, m.BootTime, nil // BootTime: unix seconds
+	}
+
+	b1, a1, _, err := sample()
+	if err != nil {
+		return
+	}
+
+	time.Sleep(time.Second)
+
+	b2, a2, boot, err := sample()
+	if err != nil {
+		return
+	}
+
+	if a2 > a1 {
+		cpu = (b2 - b1) / (a2 - a1)
+	}
+
+	uptime = time.Since(time.Unix(int64(boot), 0))
+
+	mem, err := c.Memory(ctx)
+	if err != nil {
+		return
+	}
+
+	mi := mem.Messages[0].Meminfo                 // values are in kB (as in /proc/meminfo)
+	total = mi.Memtotal * 1024                    //
+	used = (mi.Memtotal - mi.Memavailable) * 1024 // or Memtotal-Memfree-Buffers-Cached
+
+	// COSI alternatives, refreshed by the node every 30s; still cumulative counters for CPU.
+	pc, err := safe.StateGetByID[*perf.CPU](ctx, c.COSI, perf.CPUID)
+	if err == nil {
+		use(pc.TypedSpec().CPUTotal.User, pc.TypedSpec().CPUTotal.Idle, pc.Metadata().Updated())
+	}
+
+	pm, err := safe.StateGetByID[*perf.Memory](ctx, c.COSI, perf.MemoryID)
+	if err == nil {
+		use(pm.TypedSpec().MemTotal, pm.TypedSpec().MemUsed, pm.TypedSpec().MemAvailable)
+	}
+
+	return cpu, used, total, uptime, nil
+}
+
+func s5Hardware(ctx context.Context, c *client.Client, node string) error {
+	ctx = client.WithNode(ctx, node)
+
+	si, err := safe.StateGetByID[*hardware.SystemInformation](ctx, c.COSI, hardware.SystemInformationID)
+	if err != nil { // NotFound on platforms without SMBIOS (containers, some ARM boards)
+		if !state.IsNotFoundError(err) {
+			return err
+		}
+	} else {
+		var manufacturer, product string = si.TypedSpec().Manufacturer, si.TypedSpec().ProductName
+		use(manufacturer, product)
+	}
+
+	// SMBIOS processors: one resource per socket. Empty without SMBIOS.
+	procs, err := safe.StateListAll[*hardware.Processor](ctx, c.COSI)
+	if err != nil {
+		return err
+	}
+
+	cores := 0
+
+	for p := range procs.All() {
+		var model string = p.TypedSpec().ProductName
+		cores += int(p.TypedSpec().CoreCount)
+		use(model, p.TypedSpec().ThreadCount, p.TypedSpec().Manufacturer)
+	}
+
+	// /proc/cpuinfo, always available: one entry per logical CPU.
+	ci, err := c.MachineClient.CPUInfo(ctx, &emptypb.Empty{})
+	if err != nil {
+		return err
+	}
+
+	infos := ci.Messages[0].CpuInfo
+	logical := len(infos)
+
+	if logical > 0 {
+		var (
+			modelName string = infos[0].ModelName // empty on arm64
+			perSocket uint32 = infos[0].CpuCores
+		)
+
+		use(modelName, perSocket, infos[0].PhysicalId, infos[0].CoreId)
+	}
+
+	use(cores, logical, hardware.NamespaceName, hardware.ProcessorType)
+
+	return nil
+}
+
+func s5Services(ctx context.Context, c *client.Client, node string) error {
+	resp, err := c.ServiceList(client.WithNode(ctx, node))
+	if err != nil {
+		return err
+	}
+
+	for _, s := range resp.Messages[0].Services {
+		var (
+			id    string = s.Id
+			st    string = s.State // "Running", "Finished", "Failed", "Waiting", "Preparing", "Stopping", "Skipped", ...
+			h            = s.Health
+			hText string = "unknown"
+		)
+
+		if h != nil && !h.Unknown {
+			if h.Healthy {
+				hText = "healthy"
+			} else {
+				hText = "unhealthy"
+			}
+		}
+
+		use(id, st, hText, h.GetLastMessage(), h.GetLastChange().AsTime())
+	}
+
+	// COSI view of the same thing (ID = service id) has only booleans.
+	svcs, err := safe.StateListAll[*v1alpha1.Service](client.WithNode(ctx, node), c.COSI)
+	if err != nil {
+		return err
+	}
+
+	for s := range svcs.All() {
+		use(s.Metadata().ID(), s.TypedSpec().Running, s.TypedSpec().Healthy, s.TypedSpec().Unknown)
+	}
+
+	return nil
+}
+
+func s5Network(ctx context.Context, c *client.Client, node string) error {
+	ctx = client.WithNode(ctx, node)
+
+	addrs, err := safe.StateListAll[*network.AddressStatus](ctx, c.COSI)
+	if err != nil {
+		return err
+	}
+
+	for a := range addrs.All() {
+		var (
+			iface string = a.TypedSpec().LinkName
+			addr  string = a.TypedSpec().Address.String() // netip.Prefix, e.g. "10.5.0.2/24"
+		)
+
+		use(iface, addr, a.TypedSpec().Scope, a.TypedSpec().Family)
+	}
+
+	links, err := safe.StateListAll[*network.LinkStatus](ctx, c.COSI)
+	if err != nil {
+		return err
+	}
+
+	for l := range links.All() {
+		spec := l.TypedSpec()
+
+		var (
+			name string = l.Metadata().ID()
+			mac  string = spec.HardwareAddr.String()
+			mtu  int    = int(spec.MTU)
+			up   bool   = spec.OperationalState == nethelpers.OperStateUp
+		)
+
+		use(name, mac, mtu, up, spec.LinkState, spec.Physical(), spec.Kind, spec.Type.String(), spec.SpeedMegabits)
+	}
+
+	routes, err := safe.StateListAll[*network.RouteStatus](ctx, c.COSI)
+	if err != nil {
+		return err
+	}
+
+	for r := range routes.All() {
+		spec := r.TypedSpec()
+
+		var (
+			dst    string = spec.Destination.String() // zero netip.Prefix prints "invalid Prefix": means default route
+			gw     string = spec.Gateway.String()     // zero netip.Addr prints "invalid IP": means on-link
+			iface  string = spec.OutLinkName
+			metric int    = int(spec.Priority)
+		)
+
+		use(dst, gw, iface, metric, spec.Destination.IsValid(), spec.Gateway.IsValid(), spec.Table, spec.Family)
+	}
+
+	use(network.NamespaceName, network.AddressStatusType, network.LinkStatusType, network.RouteStatusType)
+
+	return nil
+}
+
+func s5Disks(ctx context.Context, c *client.Client, node string) error {
+	ctx = client.WithNode(ctx, node)
+
+	// Legacy RPC, still served by 1.14.7 (built from block.Disk server-side).
+	dr, err := c.Disks(ctx)
+	if err != nil {
+		return err
+	}
+
+	for _, d := range dr.Messages[0].Disks {
+		var (
+			device string = d.DeviceName    // "/dev/sda"
+			model  string = d.Model         //
+			typ    string = d.Type.String() // "UNKNOWN","SSD","HDD","NVME","SD","CD"
+			size   uint64 = d.Size
+		)
+
+		use(device, model, typ, size, d.SystemDisk, storageapi.Disk_NVME)
+	}
+
+	// COSI replacement (Talos >= 1.8): Disks.block.talos.dev in namespace "runtime", ID = "sda".
+	disks, err := safe.StateListAll[*block.Disk](ctx, c.COSI)
+	if err != nil {
+		return err
+	}
+
+	for d := range disks.All() {
+		spec := d.TypedSpec()
+
+		var (
+			device string = spec.DevPath // "/dev/sda"
+			model  string = spec.Model
+			size   uint64 = spec.Size
+		)
+
+		// No type field: derive it like the server does.
+		typ := "unknown"
+
+		switch {
+		case spec.CDROM:
+			typ = "cd"
+		case spec.Transport == "nvme":
+			typ = "nvme"
+		case spec.Transport == "mmc":
+			typ = "sd"
+		case spec.Rotational:
+			typ = "hdd"
+		case spec.Transport != "":
+			typ = "ssd"
+		}
+
+		use(device, model, size, typ, d.Metadata().ID(), spec.Readonly)
+	}
+
+	sd, err := safe.StateGetByID[*block.SystemDisk](ctx, c.COSI, block.SystemDiskID)
+	if err == nil {
+		use(sd.TypedSpec().DevPath)
+	}
+
+	return nil
+}
+
+func s5Mounts(ctx context.Context, c *client.Client, node string) error {
+	ctx = client.WithNode(ctx, node)
+
+	// Sizes: only the Mounts RPC (statfs over /proc/mounts). "Filesystem" is the mount SOURCE, not the fs type.
+	mr, err := c.Mounts(ctx)
+	if err != nil {
+		return err
+	}
+
+	for _, m := range mr.Messages[0].Stats {
+		var (
+			source string = m.Filesystem
+			target string = m.MountedOn
+			size   uint64 = m.Size
+			avail  uint64 = m.Available
+		)
+
+		use(source, target, size, avail)
+	}
+
+	// Filesystem type: COSI. block.MountStatus exists on Talos >= 1.10, ID = volume ID.
+	bms, err := safe.StateListAll[*block.MountStatus](ctx, c.COSI)
+	if err != nil {
+		return err
+	}
+
+	for m := range bms.All() {
+		var (
+			source string = m.TypedSpec().Source
+			target string = m.TypedSpec().Target
+			fs     string = m.TypedSpec().Filesystem.String() // "xfs","vfat","ext4",...
+		)
+
+		use(source, target, fs, m.TypedSpec().ReadOnly)
+	}
+
+	// runtime.MountStatus exists on all versions since before 1.8 (system partitions only).
+	rms, err := safe.StateListAll[*runtime.MountStatus](ctx, c.COSI)
+	if err != nil {
+		return err
+	}
+
+	for m := range rms.All() {
+		use(m.TypedSpec().Source, m.TypedSpec().Target, m.TypedSpec().FilesystemType)
+	}
+
+	// VolumeStatus (Talos >= 1.8) has size and filesystem per volume, but no free space.
+	vss, err := safe.StateListAll[*block.VolumeStatus](ctx, c.COSI)
+	if err != nil {
+		return err
+	}
+
+	for v := range vss.All() {
+		use(v.Metadata().ID(), v.TypedSpec().Location, v.TypedSpec().MountLocation, v.TypedSpec().Size, v.TypedSpec().Filesystem.String(), v.TypedSpec().Phase.String())
+	}
+
+	return nil
+}
+
+// s5Etcd: member list and alarms are cluster-wide (ask one control plane node);
+// status (leader, DB size) is per member and must be asked of each control plane node.
+func s5Etcd(ctx context.Context, c *client.Client, cpNodes []string) error {
+	first := client.WithNode(ctx, cpNodes[0])
+
+	ml, err := c.EtcdMemberList(first, &machineapi.EtcdMemberListRequest{QueryLocal: false})
+	if err != nil {
+		return err
+	}
+
+	for _, m := range ml.Messages[0].Members {
+		var (
+			id       string = etcd.FormatMemberID(m.Id) // 16 hex digits, as talosctl prints
+			hostname string = m.Hostname
+			learner  bool   = m.IsLearner
+		)
+
+		use(id, hostname, learner, m.PeerUrls, m.ClientUrls)
+	}
+
+	for r := range multiplex.Unary(ctx, cpNodes, func(ctx context.Context) (*machineapi.EtcdStatusResponse, error) {
+		return c.EtcdStatus(ctx)
+	}) {
+		if r.Err != nil {
+			continue
+		}
+
+		s := r.Payload.Messages[0].MemberStatus
+
+		var (
+			memberID uint64 = s.MemberId
+			leaderID uint64 = s.Leader
+			isLeader bool   = s.MemberId == s.Leader
+			dbSize   int64  = s.DbSize
+			inUse    int64  = s.DbSizeInUse
+		)
+
+		use(r.Node, memberID, leaderID, isLeader, dbSize, inUse, s.IsLearner, s.Errors, s.RaftIndex, s.ProtocolVersion)
+	}
+
+	al, err := c.EtcdAlarmList(first)
+	if err != nil {
+		return err
+	}
+
+	for _, a := range al.Messages[0].MemberAlarms {
+		var (
+			memberID string = etcd.FormatMemberID(a.MemberId)
+			alarm    string = a.Alarm.String() // "NONE","NOSPACE","CORRUPT"
+		)
+
+		use(memberID, alarm, machineapi.EtcdMemberAlarm_NOSPACE)
+	}
+
+	// The node's own member ID without calling etcd.
+	lm, err := safe.StateGetByID[*etcd.Member](first, c.COSI, etcd.LocalMemberID)
+	if err == nil {
+		use(lm.TypedSpec().MemberID) // already formatted hex
+	}
+
+	return nil
+}
+
+// s5Logs returns raw log bytes; lines are '\n'-terminated inside the byte stream,
+// chunk boundaries are arbitrary.
+func s5Logs(ctx context.Context, c *client.Client, node, service string, tailLines int32) (io.ReadCloser, error) {
+	stream, err := c.Logs(client.WithNode(ctx, node),
+		constants.SystemContainerdNamespace, // "system": Talos services
+		common.ContainerDriver_CONTAINERD,   //
+		service,                             // service id, e.g. "kubelet", "etcd", "apid", "machined"
+		true,                                // follow
+		tailLines,                           // >= 0: last N lines first; negative: from the beginning
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	// ReadStream starts a goroutine copying common.Data.Bytes into an io.Pipe and calls CloseSend.
+	// Closing the returned reader does NOT cancel the RPC: cancel ctx to stop it.
+	return client.ReadStream(stream)
+}
+
+// s5Dmesg: each stream message is one formatted kernel record.
+func s5Dmesg(ctx context.Context, c *client.Client, node string, onlyNew bool) (io.ReadCloser, error) {
+	stream, err := c.Dmesg(client.WithNode(ctx, node), true /* follow */, onlyNew /* tail: skip the existing buffer */)
+	if err != nil {
+		return nil, err
+	}
+
+	var _ machineapi.MachineService_DmesgClient = stream // = grpc.ServerStreamingClient[common.Data]
+
+	return client.ReadStream(stream)
+}
+
+// s5ManualStream shows the chunk type when not using ReadStream.
+func s5ManualStream(stream client.MachineStream, w io.Writer) error {
+	for {
+		data, err := stream.Recv() // *common.Data
+		if err != nil {
+			if errors.Is(err, io.EOF) || client.StatusCode(err) == codes.Canceled {
+				return nil
+			}
+
+			return err
+		}
+
+		var chunk []byte = data.Bytes
+		if _, err = w.Write(chunk); err != nil {
+			return err
+		}
+	}
+}
+
+func s5Lines(r io.Reader) {
+	sc := bufio.NewScanner(r)
+	for sc.Scan() {
+		use(sc.Text())
+	}
+}
+
+// ---- Section 7: lifecycle ----
+
+func s7Lifecycle(ctx context.Context, cfg *clientconfig.Config, name, node string) error {
+	c, err := s2ClientForContext(ctx, cfg, name,
+		grpc.WithConnectParams(grpc.ConnectParams{
+			Backoff:           backoff.Config{BaseDelay: time.Second, Multiplier: 1.6, Jitter: 0.2, MaxDelay: 15 * time.Second},
+			MinConnectTimeout: 5 * time.Second,
+		}),
+		grpc.WithKeepaliveParams(keepalive.ClientParameters{Time: 30 * time.Second, Timeout: 10 * time.Second}),
+	)
+	if err != nil {
+		return err
+	}
+
+	defer c.Close() //nolint:errcheck // closes the single *grpc.ClientConn
+
+	var conn *grpc.ClientConn = c.Conn()
+	use(conn.GetState())
+
+	// Per-call deadline: the only thing that bounds a hung node (grpc.NewClient never blocks on dial).
+	callCtx, cancel := context.WithTimeout(client.WithNode(ctx, node), 5*time.Second)
+	defer cancel()
+
+	_, err = c.Version(callCtx, grpc.WaitForReady(false))
+
+	switch client.StatusCode(err) {
+	case codes.OK:
+	case codes.DeadlineExceeded, codes.Unavailable, codes.Canceled:
+	case codes.PermissionDenied, codes.Unimplemented, codes.NotFound:
+	}
+
+	return err
+}
+
+func main() {
+	use(s2DefaultPaths, s2OpenSideEffecting, s2OpenReadOnly, s3OneNode, s3ManyClientSide, s3ManyServerSide,
+		s4Members, s4ClusterName, s4NoDiscovery, s5Versions, s5MachineStatus, s5CPUMemUptime, s5Hardware,
+		s5Services, s5Network, s5Disks, s5Mounts, s5Etcd, s5Logs, s5Dmesg, s5ManualStream, s5Lines, s7Lifecycle)
+}
