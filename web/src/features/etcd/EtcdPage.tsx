@@ -24,11 +24,15 @@ const columns = (ctx: string): Column<EtcdMember>[] => [
     key: "hostname",
     header: t.etcd.colNode,
     kind: "primary",
-    render: (m) => (
-      <a className="sk-link" href={nodePath(ctx, m.nodeId)}>
-        {m.hostname}
-      </a>
-    ),
+    // A member that matched no node has nowhere to link to.
+    render: (m) =>
+      m.nodeId ? (
+        <a className="sk-link" href={nodePath(ctx, m.nodeId)}>
+          {m.hostname}
+        </a>
+      ) : (
+        m.hostname
+      ),
   },
   { key: "role", header: t.etcd.colRole, render: (m) => ROLE_BADGE[memberRole(m)] },
   {
@@ -73,6 +77,11 @@ export function EtcdPage() {
             {data.alarms.map((alarm, i) => (
               <Alert key={`${i} ${alarm}`} tone="danger" title={t.etcd.alarmTitle(alarm)} />
             ))}
+            {data.alarmsError && (
+              <Alert tone="warn" title={t.etcd.alarmsUnknown}>
+                <code className="sk-inline-code">{data.alarmsError}</code>
+              </Alert>
+            )}
 
             <div className="sk-grid sk-grid--3">
               <Metric label={t.etcd.metricMembers} icon={<Database {...ICON} />} value={`${s.reachable}/${s.total}`} />

@@ -44,6 +44,12 @@ describe("etcdHealth", () => {
   it("is Failed when an alarm is active, because etcd stops accepting writes", () => {
     expect(etcdHealth(etcd([leader, follower], ["NOSPACE"]))).toBe("Failed");
   });
+  it("is Degraded, not Healthy, when the alarms could not be read", () => {
+    expect(etcdHealth({ ...etcd([leader, follower, learner]), alarmsError: "timeout" })).toBe("Degraded");
+  });
+  it("stays Failed without a quorum when the alarms could not be read", () => {
+    expect(etcdHealth({ ...etcd([leader, down, down2]), alarmsError: "timeout" })).toBe("Failed");
+  });
   it("is Failed for an empty member list", () => {
     expect(etcdHealth(etcd([]))).toBe("Failed");
   });

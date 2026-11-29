@@ -12,7 +12,8 @@ const reachable = (e: Etcd) => e.members.filter((m) => !m.error);
  * Failed: fewer voting members answer than a quorum needs, or an alarm is
  *   active (NOSPACE and CORRUPT both stop etcd from accepting writes).
  * Degraded: a quorum answers, but some member does not, or no member that
- *   answers is the leader (the leader may be the one that is unreachable).
+ *   answers is the leader (the leader may be the one that is unreachable), or
+ *   the alarms could not be read (no alarm seen is not "no alarms").
  */
 export function etcdHealth(e: Etcd): "Healthy" | "Degraded" | "Failed" {
   const voters = e.members.filter((m) => !m.learner);
@@ -21,7 +22,7 @@ export function etcdHealth(e: Etcd): "Healthy" | "Degraded" | "Failed" {
   if (answering.length < quorum || e.alarms.length > 0) return "Failed";
 
   const everyoneAnswers = e.members.every((m) => !m.error);
-  return everyoneAnswers && answering.some((m) => m.leader) ? "Healthy" : "Degraded";
+  return everyoneAnswers && answering.some((m) => m.leader) && !e.alarmsError ? "Healthy" : "Degraded";
 }
 
 export type EtcdSummary = {

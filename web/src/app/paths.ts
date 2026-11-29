@@ -3,5 +3,5 @@ const enc = encodeURIComponent;
 
 export const fleetPath = (ctx: string) => `/c/${enc(ctx)}`;
 export const etcdPath = (ctx: string) => `${fleetPath(ctx)}/etcd`;
-export const nodePath = (ctx: string, hostname: string, tab?: string) =>
-  `${fleetPath(ctx)}/nodes/${enc(hostname)}${tab ? `/${tab}` : ""}`;
+export const nodePath = (ctx: string, nodeId: string, tab?: string) =>
+  `${fleetPath(ctx)}/nodes/${enc(nodeId)}${tab ? `/${tab}` : ""}`;

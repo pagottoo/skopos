@@ -32,10 +32,35 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The user's own talosconfig is only ever checksummed here, to prove that
+# talosctl left it alone: a talosctl that does not honour --talosconfig would
+# merge the test cluster's context into it.
+USER_CONFIG="$HOME/.talos/config"
+user_config_sum() {
+  if [ -e "$USER_CONFIG" ]; then
+    shasum "$USER_CONFIG" | cut -d' ' -f1
+  else
+    echo absent
+  fi
+}
+USER_CONFIG_BEFORE=$(user_config_sum)
+
 talosctl cluster create \
   --name "$NAME" \
   --talosconfig "$SKOPOS_IT_TALOSCONFIG" \
   --skip-kubeconfig \
   --wait-timeout 15m
+
+if [ ! -s "$SKOPOS_IT_TALOSCONFIG" ]; then
+  echo "integration: talosctl did not write the cluster's talosconfig to $SKOPOS_IT_TALOSCONFIG;" >&2
+  echo "integration: this talosctl may not honour --talosconfig. Nothing was tested." >&2
+  exit 1
+fi
+if [ "$(user_config_sum)" != "$USER_CONFIG_BEFORE" ]; then
+  echo "integration: talosctl CHANGED $USER_CONFIG while creating the test cluster" >&2
+  echo "integration: (checksum before: $USER_CONFIG_BEFORE, now: $(user_config_sum))." >&2
+  echo "integration: Remove the '$NAME' context from it by hand. Nothing was tested." >&2
+  exit 1
+fi
 
 go test -tags integration -count=1 -v -run Integration ./internal/talos/live/

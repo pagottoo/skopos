@@ -99,4 +99,6 @@ export type EtcdMember = {
 export type Etcd = {
   members: EtcdMember[];
   alarms: string[];
+  /** Set when the alarms could not be read; `alarms` is then empty, not "none". */
+  alarmsError?: string;
 };

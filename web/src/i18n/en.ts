@@ -130,6 +130,7 @@ export const t = {
     leader: (hostname: string) => `leader ${hostname}`,
     noLeader: "no leader",
     alarmTitle: (alarm: string) => `etcd alarm: ${alarm}`,
+    alarmsUnknown: "Could not read etcd alarms",
     metricMembers: "Members",
     metricLeader: "Leader",
     metricDbSize: "Database size",
