@@ -10,9 +10,13 @@ import (
 )
 
 // AllowedHosts returns the Host header values the server accepts when
-// listening on the given address, plus any extra ones.
+// listening on the given address, plus any extra ones. Pass the address the
+// listener bound (ln.Addr().String()), not the text of a flag: the two differ
+// for port 0 and for forms the system rewrites, and the bound one is what
+// the user is told to open.
 //
-// A loopback address allows every loopback name on that port. A wildcard
+// A loopback address allows every loopback name on that port, and its own
+// literal form. A wildcard
 // address (":8080", "0.0.0.0:8080") allows nothing by itself, because the
 // public name cannot be inferred: it must be passed in extra. Note that
 // browsers omit the port from Host for ports 80 and 443, so a server on those
@@ -28,15 +32,23 @@ func AllowedHosts(listen string, extra []string) (map[string]bool, error) {
 			allowed[h] = true
 		}
 	}
-	switch host {
-	case "127.0.0.1", "::1", "localhost":
+	own := strings.ToLower(net.JoinHostPort(host, port))
+	ip := net.ParseIP(host)
+	switch {
+	case host == "localhost" || (ip != nil && ip.IsLoopback()):
 		for _, name := range []string{"127.0.0.1", "localhost", "[::1]"} {
 			allowed[name+":"+port] = true
 		}
-	case "", "0.0.0.0", "::":
+		// Any of 127.0.0.0/8, or an IPv4-mapped form: as written, and as
+		// Go prints it ("::ffff:127.0.0.1" becomes "127.0.0.1").
+		allowed[own] = true
+		if ip != nil {
+			allowed[net.JoinHostPort(ip.String(), port)] = true
+		}
+	case host == "" || (ip != nil && ip.IsUnspecified()):
 		// Wildcard: only the explicit hosts are allowed.
 	default:
-		allowed[strings.ToLower(net.JoinHostPort(host, port))] = true
+		allowed[own] = true
 	}
 	return allowed, nil
 }

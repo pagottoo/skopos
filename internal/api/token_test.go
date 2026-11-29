@@ -139,6 +139,39 @@ func TestTokenGateRedirectCannotLeaveTheSite(t *testing.T) {
 	}
 }
 
+// Browsers read "/\" at the start of a Location like "//": a host name.
+func TestTokenGateRedirectCannotLeaveTheSiteWithABackslash(t *testing.T) {
+	for _, target := range []string{`/\evil.example/`, "/%5Cevil.example/", "/%2Fevil.example/"} {
+		req := httptest.NewRequest(http.MethodGet, "/?token="+testToken, nil)
+		req.URL.Path, req.URL.RawPath = "", ""
+		u, err := req.URL.Parse(target + "?token=" + testToken)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.URL = u
+		rec := httptest.NewRecorder()
+		gatedHandler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("%s: status = %d, want 303", target, rec.Code)
+		}
+		if got := rec.Header().Get("Location"); got != "/" {
+			t.Errorf("%s: Location = %q, want /", target, got)
+		}
+	}
+}
+
+// The path goes back as it came: decoding it would turn an escaped "?" or
+// "#" into the start of a query or fragment.
+func TestTokenGateRedirectKeepsThePathEscaped(t *testing.T) {
+	rec := do(gatedHandler(), "/a%3Fb%23c?sort=cpu&token="+testToken)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("status = %d, want 303", rec.Code)
+	}
+	if got := rec.Header().Get("Location"); got != "/a%3Fb%23c?sort=cpu" {
+		t.Errorf("Location = %q, want the path still escaped", got)
+	}
+}
+
 func TestTokenGateStillChecksTheHostFirst(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/?token="+testToken, nil)
 	req.Host = "evil.example"

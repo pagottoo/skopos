@@ -21,6 +21,41 @@ func TestAllowedHostsForLoopbackCoversAllLoopbackNames(t *testing.T) {
 	}
 }
 
+// The server passes the address it bound, so "--listen 127.0.0.1:0" arrives
+// here with the port the kernel chose.
+func TestAllowedHostsForABoundLoopbackAddress(t *testing.T) {
+	cases := map[string][]string{
+		"127.0.0.1:54321":          {"127.0.0.1:54321", "localhost:54321", "[::1]:54321"},
+		"[::1]:54321":              {"127.0.0.1:54321", "localhost:54321", "[::1]:54321"},
+		"localhost:8080":           {"127.0.0.1:8080", "localhost:8080", "[::1]:8080"},
+		"127.0.0.2:8080":           {"127.0.0.2:8080", "127.0.0.1:8080", "localhost:8080", "[::1]:8080"},
+		"[::ffff:127.0.0.1]:18091": {"127.0.0.1:18091", "localhost:18091", "[::1]:18091", "[::ffff:127.0.0.1]:18091"},
+	}
+	for listen, want := range cases {
+		got, err := AllowedHosts(listen, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, h := range want {
+			if !got[h] {
+				t.Errorf("%s: %q not allowed (got %v)", listen, h, got)
+			}
+		}
+	}
+}
+
+func TestAllowedHostsForIPv6Wildcard(t *testing.T) {
+	for _, listen := range []string{"[::]:8080", ":8080"} {
+		got, err := AllowedHosts(listen, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != 0 {
+			t.Errorf("%s: got %v, want nothing", listen, got)
+		}
+	}
+}
+
 func TestAllowedHostsForWildcardOnlyAllowsExplicitHosts(t *testing.T) {
 	got, err := AllowedHosts("0.0.0.0:8080", []string{"Skopos.Example.com", ""})
 	if err != nil {

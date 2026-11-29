@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"net/http"
+	"net/url"
 	"strings"
 )
 
@@ -59,7 +60,7 @@ func tokenGate(token string, next http.Handler) http.Handler {
 				SameSite: http.SameSiteLaxMode,
 			})
 			query.Del("token")
-			http.Redirect(w, r, localTarget(r.URL.Path, query.Encode()), http.StatusSeeOther)
+			http.Redirect(w, r, localTarget(r.URL, query.Encode()), http.StatusSeeOther)
 			return
 		}
 
@@ -71,11 +72,18 @@ func tokenGate(token string, next http.Handler) http.Handler {
 	})
 }
 
-// localTarget builds a redirect target that cannot point at another site. A
-// path starting with "//" would be read by the browser as a host name.
-func localTarget(path, query string) string {
-	if !strings.HasPrefix(path, "/") || strings.HasPrefix(path, "//") {
-		path = "/"
+// localTarget builds a redirect target, from the request's URL, that cannot
+// point at another site. A path starting with "//" or "/\" would be read by
+// the browser as a host name. The path is sent back escaped, as it came:
+// decoded, an escaped "?" or "#" in it would start a query or a fragment.
+func localTarget(u *url.URL, query string) string {
+	path := u.EscapedPath()
+	// Both forms are checked: the escaped one is what is sent, and the
+	// decoded one is what a lenient client could make of it.
+	for _, p := range []string{path, u.Path} {
+		if !strings.HasPrefix(p, "/") || (len(p) > 1 && (p[1] == '/' || p[1] == '\\')) {
+			path = "/"
+		}
 	}
 	if query != "" {
 		return path + "?" + query

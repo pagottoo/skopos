@@ -57,6 +57,9 @@ func run() error {
 		defer r.Close()
 		reader = r
 		slog.Info("using talosconfig", "path", path)
+		for _, name := range r.SkippedContexts() {
+			slog.Warn("context left out: it uses Omni (SideroV1) authentication, which Skopos does not support yet", "context", name)
+		}
 	}
 
 	// A real cluster is only served to whoever holds the launch token, which
@@ -69,7 +72,23 @@ func run() error {
 		}
 	}
 
-	hosts, err := api.AllowedHosts(*listen, strings.Split(*allowedHosts, ","))
+	// Bind before logging, so "listening" is only printed when it is true.
+	ln, err := net.Listen("tcp", *listen)
+	if err != nil {
+		return err
+	}
+	defer ln.Close() // for the early returns; Serve closes it too
+	// Skopos has no login yet, so a real cluster is served on this machine
+	// only. The check is on the address actually bound, not on the flag's
+	// text: a name such as "localhost" can be made to resolve elsewhere.
+	if tcp, ok := ln.Addr().(*net.TCPAddr); !*demo && (!ok || !tcp.IP.IsLoopback()) {
+		return fmt.Errorf("refusing to serve a real cluster on %s: Skopos has no login yet, so anyone who can "+
+			"reach that address could read the cluster. Listen on 127.0.0.1, or use --demo", ln.Addr())
+	}
+
+	// From the bound address too: it is the one in the URL printed below,
+	// which the flag's text does not always match (port 0, for one).
+	hosts, err := api.AllowedHosts(ln.Addr().String(), strings.Split(*allowedHosts, ","))
 	if err != nil {
 		return err
 	}
@@ -92,20 +111,6 @@ func run() error {
 	// Cancelling ctx ends open log streams, so shutdown is not held up by them.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-
-	// Bind before logging, so "listening" is only printed when it is true.
-	ln, err := net.Listen("tcp", *listen)
-	if err != nil {
-		return err
-	}
-	// Skopos has no login yet, so a real cluster is served on this machine
-	// only. The check is on the address actually bound, not on the flag's
-	// text: a name such as "localhost" can be made to resolve elsewhere.
-	if tcp, ok := ln.Addr().(*net.TCPAddr); !*demo && (!ok || !tcp.IP.IsLoopback()) {
-		ln.Close()
-		return fmt.Errorf("refusing to serve a real cluster on %s: Skopos has no login yet, so anyone who can "+
-			"reach that address could read the cluster. Listen on 127.0.0.1, or use --demo", ln.Addr())
-	}
 
 	srv := &http.Server{
 		Handler:           handler,
