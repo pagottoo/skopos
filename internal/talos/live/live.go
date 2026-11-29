@@ -157,25 +157,11 @@ func first[T any](messages []T) (T, error) {
 	return messages[0], nil
 }
 
-func (r *Reader) Cluster(ctx context.Context, contextName string) (talos.Cluster, error) {
-	if _, err := r.clientFor(contextName); err != nil {
-		return talos.Cluster{}, err
-	}
-	return talos.Cluster{}, errors.New("not implemented")
-}
-
 func (r *Reader) Etcd(ctx context.Context, contextName string) (talos.Etcd, error) {
 	if _, err := r.clientFor(contextName); err != nil {
 		return talos.Etcd{}, err
 	}
 	return talos.Etcd{}, errors.New("not implemented")
-}
-
-func (r *Reader) Node(ctx context.Context, contextName, node string) (talos.NodeOverview, error) {
-	if _, err := r.clientFor(contextName); err != nil {
-		return talos.NodeOverview{}, err
-	}
-	return talos.NodeOverview{}, errors.New("not implemented")
 }
 
 func (r *Reader) Services(ctx context.Context, contextName, node string) ([]talos.Service, error) {
