@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useContexts } from "../api/queries";
 import { Alert, Button, Card } from "../components";
+import { FleetPage } from "../features/fleet/FleetPage";
 import { t } from "../i18n/en";
 import { Shell } from "./Shell";
 
@@ -35,7 +36,7 @@ export function AppRoutes() {
     <Routes>
       <Route path="/" element={<DefaultContextRedirect />} />
       <Route path="/c/:ctx" element={<Shell />}>
-        <Route index element={<NotBuiltYet />} />
+        <Route index element={<FleetPage />} />
         <Route path="etcd" element={<NotBuiltYet />} />
         <Route path="nodes/:node/:tab?" element={<NotBuiltYet />} />
       </Route>
