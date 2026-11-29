@@ -77,23 +77,3 @@ func TestHostCheck(t *testing.T) {
 		})
 	}
 }
-
-func TestIsLoopback(t *testing.T) {
-	cases := map[string]bool{
-		"127.0.0.1:8080":    true,
-		"127.0.0.53:8080":   true,
-		"[::1]:8080":        true,
-		"localhost:8080":    true,
-		":8080":             false,
-		"0.0.0.0:8080":      false,
-		"[::]:8080":         false,
-		"192.168.1.10:8080": false,
-		"example.com:8080":  false,
-		"no-port":           false,
-	}
-	for listen, want := range cases {
-		if got := IsLoopback(listen); got != want {
-			t.Errorf("%q: got %v, want %v", listen, got, want)
-		}
-	}
-}

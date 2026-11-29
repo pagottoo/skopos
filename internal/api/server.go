@@ -16,6 +16,9 @@ type Config struct {
 	Timeout      time.Duration // limit for each non-streaming query
 	Demo         bool          // true when serving built-in demo data
 	Version      string        // shown in the UI
+	// Token, when set, must be presented by every request (see tokenGate).
+	// Empty disables the gate; demo mode has nothing to protect.
+	Token string
 }
 
 type Server struct {
@@ -50,7 +53,8 @@ func (s *Server) routes() []route {
 
 // New returns the HTTP handler for the API and the UI.
 //
-// Middleware order, outermost first: host check, identity, request log.
+// Middleware order, outermost first: host check, launch token (when set),
+// identity, request log.
 func New(cfg Config) http.Handler {
 	s := &Server{reader: cfg.Reader, timeout: cfg.Timeout, demo: cfg.Demo, version: cfg.Version}
 
@@ -65,5 +69,9 @@ func New(cfg Config) http.Handler {
 		mux.Handle("/", spa(cfg.UI))
 	}
 
-	return hostCheck(cfg.AllowedHosts, identify(cfg.Resolver, logRequests(mux)))
+	handler := identify(cfg.Resolver, logRequests(mux))
+	if cfg.Token != "" {
+		handler = tokenGate(cfg.Token, handler)
+	}
+	return hostCheck(cfg.AllowedHosts, handler)
 }

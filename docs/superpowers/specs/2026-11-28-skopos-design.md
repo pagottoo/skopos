@@ -93,8 +93,14 @@ one folder in `web/src/features`. Nothing else needs to change.
   `--talosconfig` flag, then `TALOSCONFIG` env var, then `~/.talos/config`.
 - **Context**: `--context` flag sets the default; the UI can switch between the
   contexts in the file.
-- **Listen address**: `127.0.0.1:8080` by default. Any other address requires
-  an explicit `--listen`.
+- **Listen address**: `127.0.0.1:8080` by default. With a real cluster, a
+  non-loopback address is refused until login exists.
+- **Access token**: with a real cluster, every start generates a random token
+  and prints a URL carrying it; requests without the token (or the session
+  cookie set on the first visit) are rejected. Loopback keeps other machines
+  out, not other users of the same machine. Demo mode has no token. This was
+  added after the first security review; the original design had no
+  authentication in local mode.
 - **Node discovery**: cluster `Members` resource. If discovery is disabled in
   the cluster, fall back to the nodes and endpoints listed in the `talosconfig`
   context.

@@ -46,12 +46,6 @@ func run() error {
 
 	var reader talos.Reader = fake.New()
 	if !*demo {
-		// Skopos has no login yet: whoever reaches the port reads the cluster.
-		// On this machine that is the person who already holds the talosconfig.
-		if !api.IsLoopback(*listen) {
-			return fmt.Errorf("refusing to serve a real cluster on %s: Skopos has no login yet, so anyone who can "+
-				"reach that address could read the cluster. Listen on 127.0.0.1, or use --demo", *listen)
-		}
 		path, err := live.ResolveConfigPath(*talosconfig)
 		if err != nil {
 			return err
@@ -63,6 +57,16 @@ func run() error {
 		defer r.Close()
 		reader = r
 		slog.Info("using talosconfig", "path", path)
+	}
+
+	// A real cluster is only served to whoever holds the launch token, which
+	// is printed below. Demo data needs no protection.
+	token := ""
+	if !*demo {
+		var err error
+		if token, err = api.NewToken(); err != nil {
+			return fmt.Errorf("generate access token: %w", err)
+		}
 	}
 
 	hosts, err := api.AllowedHosts(*listen, strings.Split(*allowedHosts, ","))
@@ -82,6 +86,7 @@ func run() error {
 		Timeout:      10 * time.Second,
 		Demo:         *demo,
 		Version:      version,
+		Token:        token,
 	})
 
 	// Cancelling ctx ends open log streams, so shutdown is not held up by them.
@@ -92,6 +97,14 @@ func run() error {
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
 		return err
+	}
+	// Skopos has no login yet, so a real cluster is served on this machine
+	// only. The check is on the address actually bound, not on the flag's
+	// text: a name such as "localhost" can be made to resolve elsewhere.
+	if tcp, ok := ln.Addr().(*net.TCPAddr); !*demo && (!ok || !tcp.IP.IsLoopback()) {
+		ln.Close()
+		return fmt.Errorf("refusing to serve a real cluster on %s: Skopos has no login yet, so anyone who can "+
+			"reach that address could read the cluster. Listen on 127.0.0.1, or use --demo", ln.Addr())
 	}
 
 	srv := &http.Server{
@@ -109,7 +122,14 @@ func run() error {
 		_ = srv.Shutdown(shutdownCtx)
 	}()
 
-	slog.Info("skopos listening", "url", "http://"+ln.Addr().String(), "demo", *demo)
+	slog.Info("skopos listening", "address", ln.Addr().String(), "demo", *demo)
+	// The URL with the token goes to standard output only, not to the log:
+	// it is a credential for this run.
+	url := "http://" + ln.Addr().String() + "/"
+	if token != "" {
+		url += "?token=" + token
+	}
+	fmt.Printf("\nSkopos is ready. Open:\n\n  %s\n\n", url)
 	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}

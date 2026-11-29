@@ -1623,3 +1623,56 @@ If Step 5 changed files outside `internal/talos/live`, add them to the same comm
 - Compatibility with Talos versions other than the one in the integration cluster (the installed `talosctl`'s version) is by design, not by test.
 - With discovery disabled and no `nodes` in the talosconfig context, only the endpoints are shown.
 - The request log still does not record requests rejected before identification (carried over from the backend review).
+
+## Changes made after the integration run and the security review
+
+Applied on top of the task text above, so the code differs from this plan in
+these places. The commit `test(live): add integration tests against a Docker
+Talos cluster` lists what the real cluster contradicted; in short:
+
+- **Kubelet version before Talos 1.14.** The "Design decisions" table says it
+  comes from the image of the `kubelet` container. That does not work: the
+  container list of the system namespace has only `apid` and `trustd`. The
+  fallback reads the image list of the system namespace and reports the
+  kubelet tag when exactly one kubelet version is present.
+- **Unsupported resource types.** A node answers a resource type it does not
+  have with `PermissionDenied "resource type ... is not supported"`.
+  Discovery falls back to the talosconfig only for that message or
+  `Unimplemented`; any other `PermissionDenied` is an error.
+- **Endpoints as node addresses.** A talosconfig endpoint may carry a port,
+  which Talos rejects as a node target. The port is stripped.
+- **Link state.** A link whose operational state is unknown but has carrier
+  (`lo`, tunnel devices) counts as up.
+- **`hack/integration.sh`** sets `DOCKER_HOST` from the current Docker context
+  when it is unset, because `talosctl` ignores Docker contexts.
+
+Security review of the loopback rule added two things:
+
+- **Access token per launch.** With a real cluster, Skopos generates a random
+  token at start and prints a URL that carries it. The first visit sets a
+  session cookie and redirects to the clean URL; requests without the token
+  or cookie get 401. Listening on loopback keeps other machines out but not
+  other users or programs on the same machine. Demo mode has no token.
+  Code: `internal/api/token.go`.
+- **The loopback rule checks the bound address.** `api.IsLoopback` (Task 8)
+  is gone; `cmd/skopos/main.go` checks the address the listener actually
+  bound, so a host name that resolves elsewhere cannot pass.
+
+With the token, the manual checks in Task 9 Step 6 need the cookie: open the
+printed URL once with `curl -c jar`, then pass `-b jar`.
+
+## Still unverified after the integration run
+
+- **`os:reader`.** The integration cluster's credential is `os:admin`.
+  Reader compatibility rests on the Talos role table and on not using
+  sensitive resources.
+- **Real hardware.** In Docker there are no block devices, no SMBIOS
+  information and no mount-status entries, so disks, the mount filesystem
+  type and hardware fields were never seen with real values. The mounts list
+  shows one row per bind mount there.
+- **Not exercised:** a node that is down, a cluster with discovery disabled,
+  several etcd members, an endpoint that cannot forward, a real permission
+  denial, and opening a stream against a node that hangs.
+- **Kubelet version before Talos 1.14** is empty when two kubelet images are
+  cached (just after a Kubernetes upgrade), and uses an RPC that Talos
+  deprecates for removal in v1.18.

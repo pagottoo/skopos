@@ -23,8 +23,9 @@ the `talosconfig` you already have.
   reboot, upgrade or apply-config buttons.
 - **No secrets on screen.** The machine config contains CA keys and tokens.
   Skopos never reads or displays it.
-- **Local by default.** The server listens on `127.0.0.1` and rejects requests
-  with an unexpected `Host` or `Origin` header.
+- **Local by default.** The server listens on `127.0.0.1`, rejects requests
+  with an unexpected `Host` or `Origin` header, and serves a real cluster only
+  to whoever holds the access token it prints at start.
 - **One binary.** The UI is embedded in the Go binary. The only
   third-party dependency is the official Talos client.
 
@@ -39,8 +40,13 @@ make build
 ./bin/skopos
 ```
 
-Then open http://127.0.0.1:8080. Skopos reads the same `talosconfig` as
-`talosctl` (`$TALOSCONFIG`, then `~/.talos/config`) and never writes to it.
+Skopos prints the URL to open. It reads the same `talosconfig` as `talosctl`
+(`$TALOSCONFIG`, then `~/.talos/config`) and never writes to it.
+
+The URL carries an access token that is new on every start, so other users
+and programs on the same machine cannot open your cluster through Skopos.
+After the first visit the browser keeps a session cookie; a bookmark of the
+plain address stops working when Skopos is restarted.
 
 ```sh
 ./bin/skopos --talosconfig ./my-talosconfig --context prod   # a specific file and context
