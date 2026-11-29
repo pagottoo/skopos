@@ -41,7 +41,7 @@ export const STATUS_TONE: Record<string, Tone> = {
   Running: "ok", Ready: "ok", Healthy: "ok", Finished: "ok",
   Booting: "info", Installing: "info", Maintenance: "info", Waiting: "info",
   Upgrading: "warn", Rebooting: "warn", Degraded: "warn", Pending: "warn",
-  Failed: "danger", NotReady: "danger", Unhealthy: "danger", Stopped: "danger", Unknown: "neutral",
+  Failed: "danger", NotReady: "danger", Unhealthy: "danger", Stopped: "danger", Unreachable: "danger", Unknown: "neutral",
 };
 export type StatusBadgeProps = { status: string; label?: string };
 export function StatusBadge({ status, label }: StatusBadgeProps) {

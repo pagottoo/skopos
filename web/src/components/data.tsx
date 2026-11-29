@@ -9,23 +9,43 @@ export type Column<T> = {
   /** "primary" = the row's identity (node name); "mono" = IPs, versions, hashes; "num" = right-aligned numbers */
   kind?: "primary" | "mono" | "num";
   width?: number | string;
+  /** The header becomes a button that calls onSort with this column's key. */
+  sortable?: boolean;
   render?: (row: T) => React.ReactNode;
 };
+export type TableSort = { key: string; dir: "asc" | "desc" };
 export type DataTableProps<T> = {
   columns: Column<T>[];
   rows: T[];
   rowKey: (row: T) => string;
   selectedKey?: string;
   onRowClick?: (row: T) => void;
+  /** The current sort, shown as an arrow on its column. The caller sorts the rows. */
+  sort?: TableSort;
+  onSort?: (key: string) => void;
   empty?: React.ReactNode;
   maxHeight?: number | string;
 };
-export function DataTable<T extends Record<string, any>>({ columns, rows, rowKey, selectedKey, onRowClick, empty = "Nothing here yet.", maxHeight }: DataTableProps<T>) {
+export function DataTable<T extends Record<string, any>>({ columns, rows, rowKey, selectedKey, onRowClick, sort, onSort, empty = "Nothing here yet.", maxHeight }: DataTableProps<T>) {
   return (
     <div className="sk-table-wrap" style={{ maxHeight }}>
       <table className="sk-table">
         <thead>
-          <tr>{columns.map((c) => <th key={c.key} className={cx(c.kind === "num" && "sk-td--num")} style={{ width: c.width }}>{c.header}</th>)}</tr>
+          <tr>
+            {columns.map((c) => {
+              const active = sort?.key === c.key ? sort : undefined;
+              return (
+                <th key={c.key} className={cx(c.kind === "num" && "sk-td--num")} style={{ width: c.width }} aria-sort={active ? (active.dir === "asc" ? "ascending" : "descending") : undefined}>
+                  {c.sortable && onSort ? (
+                    <button type="button" className="sk-table__sort" onClick={() => onSort(c.key)}>
+                      {c.header}
+                      <span className="sk-table__sort-dir" aria-hidden="true">{active ? (active.dir === "asc" ? "↑" : "↓") : ""}</span>
+                    </button>
+                  ) : c.header}
+                </th>
+              );
+            })}
+          </tr>
         </thead>
         <tbody>
           {rows.length === 0 ? (

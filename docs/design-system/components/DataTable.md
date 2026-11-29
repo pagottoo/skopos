@@ -6,3 +6,4 @@ Dense table for nodes, services, members, disks, events.
 - Status column always uses `StatusBadge`. Percentages right-aligned with tabular numbers.
 - Put tables inside `Card flush`. Filtering/search lives in the card `actions` or a toolbar above, not in column headers.
 - For >200 rows, virtualize (TanStack Virtual) keeping the same classes.
+- Sorting: mark a column `sortable`, pass `sort` ({key, dir}) and `onSort`. The table only shows the arrow and sets `aria-sort`; the caller sorts `rows` and keeps the sort in the URL.

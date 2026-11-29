@@ -68,6 +68,10 @@
 .sk-table td.sk-td--primary { color: var(--ink-100); font-weight: 500; }
 .sk-table td.sk-td--mono { font-family: var(--font-mono); font-size: 12px; }
 .sk-table td.sk-td--num, .sk-table th.sk-td--num { text-align: right; font-variant-numeric: tabular-nums; }
+.sk-table__sort { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: var(--space-1); }
+.sk-table__sort:hover { color: var(--ink-100); }
+.sk-table__sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
+.sk-table__sort-dir { display: inline-block; width: 1em; color: var(--beacon-text); }
 .sk-table tbody tr:hover td { background: var(--bg-300); }
 .sk-table tbody tr[aria-selected="true"] td { background: var(--beacon-subtle); }
 .sk-table tbody tr:last-child td { border-bottom: 0; }
