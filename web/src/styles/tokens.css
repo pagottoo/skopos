@@ -1,0 +1,134 @@
+/* Skopos — generated from tokens.json */
+/* Source of truth: docs/design-system/tokens.json. Do not edit by hand; regenerate. */
+
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("./fonts/ibm-plex-sans-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("./fonts/ibm-plex-sans-latin-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  src: url("./fonts/ibm-plex-sans-latin-600-normal.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("./fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "IBM Plex Mono";
+  src: url("./fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root, [data-theme="dark"] {
+  color-scheme: dark;
+  --bg-000: #0c0e11;
+  --bg-100: #12151a;
+  --bg-200: #181c22;
+  --bg-300: #20252d;
+  --line-100: #242932;
+  --line-200: #6a7381;
+  --ink-100: #e9ecf0;
+  --ink-200: #aab2bd;
+  --ink-300: #8a939f;
+  --beacon: #ff8c42;
+  --beacon-hover: #ffa366;
+  --on-beacon: #1c0d02;
+  --beacon-text: #ff9d5c;
+  --beacon-subtle: rgba(255, 140, 66, 0.14);
+  --focus: #ffb380;
+  --ok: #38d3c2;
+  --ok-subtle: rgba(56, 211, 194, 0.12);
+  --warn: #f2c94c;
+  --warn-subtle: rgba(242, 201, 76, 0.12);
+  --danger: #ff6b7a;
+  --danger-subtle: rgba(255, 107, 122, 0.12);
+  --on-danger: #1f0509;
+  --info: #6cb6ff;
+  --info-subtle: rgba(108, 182, 255, 0.12);
+  --scrim: rgba(4, 5, 7, 0.72);
+  --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.5), 0 0 0 1px #242932;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg-000: #f4f5f7;
+  --bg-100: #ffffff;
+  --bg-200: #ffffff;
+  --bg-300: #eceef1;
+  --line-100: #e1e4e8;
+  --line-200: #7a828f;
+  --ink-100: #14171c;
+  --ink-200: #4a525e;
+  --ink-300: #5f6874;
+  --beacon: #c4470d;
+  --beacon-hover: #a83b09;
+  --on-beacon: #ffffff;
+  --beacon-text: #b3400a;
+  --beacon-subtle: rgba(196, 71, 13, 0.09);
+  --focus: #c4470d;
+  --ok: #0a736a;
+  --ok-subtle: rgba(10, 115, 106, 0.09);
+  --warn: #8a6100;
+  --warn-subtle: rgba(138, 97, 0, 0.09);
+  --danger: #c8283b;
+  --danger-subtle: rgba(200, 40, 59, 0.08);
+  --on-danger: #ffffff;
+  --info: #1d63b8;
+  --info-subtle: rgba(29, 99, 184, 0.08);
+  --scrim: rgba(20, 23, 28, 0.42);
+  --shadow-pop: 0 8px 24px rgba(20, 23, 28, 0.12), 0 0 0 1px #e1e4e8;
+}
+
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-full: 9999px;
+  --sidebar-w: 232px;
+  --sidebar-w-collapsed: 56px;
+  --topbar-h: 48px;
+  --control-h: 32px;
+  --control-h-sm: 26px;
+  --row-h: 36px;
+  --content-max: 1440px;
+  --z-sticky: 10;
+  --z-overlay: 40;
+  --z-toast: 50;
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+.display { font-family: var(--font-sans); font-size: 28px; line-height: 34px; font-weight: 600; letter-spacing: -0.01em; }
+.title-lg { font-family: var(--font-sans); font-size: 20px; line-height: 28px; font-weight: 600; }
+.title { font-family: var(--font-sans); font-size: 15px; line-height: 22px; font-weight: 600; }
+.body { font-family: var(--font-sans); font-size: 14px; line-height: 20px; font-weight: 400; }
+.body-sm { font-family: var(--font-sans); font-size: 13px; line-height: 18px; font-weight: 400; }
+.label { font-family: var(--font-sans); font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.02em; }
+.metric { font-family: var(--font-mono); font-size: 24px; line-height: 28px; font-weight: 500; }
+.code { font-family: var(--font-mono); font-size: 13px; line-height: 20px; font-weight: 400; }
+.log { font-family: var(--font-mono); font-size: 12px; line-height: 18px; font-weight: 400; }
