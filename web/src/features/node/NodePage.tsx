@@ -8,6 +8,8 @@ import { t } from "../../i18n/en";
 import { formatBytes } from "../../lib/format";
 import { nodeStatus } from "../fleet/fleet";
 import { DisksTab } from "./tabs/DisksTab";
+import { DmesgTab } from "./tabs/DmesgTab";
+import { LogsTab } from "./tabs/LogsTab";
 import { NetworkTab } from "./tabs/NetworkTab";
 import { OverviewTab } from "./tabs/OverviewTab";
 import { ServicesTab } from "./tabs/ServicesTab";
@@ -97,6 +99,8 @@ export function NodePage() {
 
             {active === "overview" && <OverviewTab node={n} />}
             {active === "services" && <ServicesTab ctx={ctx} node={node} />}
+            {active === "logs" && <LogsTab ctx={ctx} node={node} />}
+            {active === "dmesg" && <DmesgTab ctx={ctx} node={node} />}
             {active === "network" && <NetworkTab ctx={ctx} node={node} />}
             {active === "disks" && <DisksTab ctx={ctx} node={node} />}
           </>
