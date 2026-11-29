@@ -58,6 +58,8 @@ func TestLoadConfigRejectsUnusableFiles(t *testing.T) {
 		"empty file":   "",
 		"no contexts":  "context: \"\"\ncontexts: {}\n",
 		"invalid yaml": "contexts: [this is: not valid",
+		// The Talos parser dereferences the nil context and panics.
+		"null context": "context: a\ncontexts:\n  a: ~\n",
 	}
 	for name, content := range cases {
 		t.Run(name, func(t *testing.T) {

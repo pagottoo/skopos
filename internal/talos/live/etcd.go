@@ -38,27 +38,26 @@ func (r *Reader) Etcd(ctx context.Context, contextName string) (talos.Etcd, erro
 		candidates = refs
 	}
 
-	// The member list is the same from any member: ask until one answers.
-	var (
-		listed   []*machineapi.EtcdMember
-		answered string
-	)
-	err = errors.New("no node to ask about etcd")
-	for _, ref := range candidates {
-		if listed, err = etcdMembers(ctx, c, ref.ID); err == nil {
-			answered = ref.ID
-			break
-		}
-		if ctx.Err() != nil {
-			break
-		}
+	// The member list is the same from any member. All candidates are asked
+	// at once and the first answer is used, so one that hangs costs nothing.
+	type memberList struct {
+		from    string // the node that answered
+		members []*machineapi.EtcdMember
 	}
+	asks := make([]func(context.Context) (memberList, error), 0, len(candidates))
+	for _, ref := range candidates {
+		asks = append(asks, func(ctx context.Context) (memberList, error) {
+			members, err := etcdMembers(ctx, c, ref.ID)
+			return memberList{from: ref.ID, members: members}, err
+		})
+	}
+	list, err := firstSuccess(ctx, asks)
 	if err != nil {
 		return talos.Etcd{}, fmt.Errorf("etcd members: %w", err)
 	}
 
-	members := make([]etcdMemberInfo, 0, len(listed))
-	for _, m := range listed {
+	members := make([]etcdMemberInfo, 0, len(list.members))
+	for _, m := range list.members {
 		members = append(members, etcdMemberInfo{
 			id:       m.GetId(),
 			hostname: m.GetHostname(),
@@ -88,17 +87,55 @@ func (r *Reader) Etcd(ctx context.Context, contextName string) (talos.Etcd, erro
 			mu.Unlock()
 		})
 	}
-	alarms := etcdAlarms(ctx, c, answered)
+	alarms, alarmsErr := etcdAlarms(ctx, c, list.from)
 	wg.Wait()
 
 	if err := ctx.Err(); err != nil {
 		return talos.Etcd{}, err
 	}
-	return buildEtcd(members, statuses, alarms, etcd.FormatMemberID), nil
+	return buildEtcd(members, statuses, alarms, alarmsErr, etcd.FormatMemberID), nil
+}
+
+// firstSuccess runs every call at once and returns the result of the first
+// one that succeeds; the others are cancelled through their context. If all
+// fail it returns the last error. It returns once every call has returned,
+// which a call that honours its context does as soon as there is a winner,
+// so no goroutine is left behind.
+func firstSuccess[T any](ctx context.Context, calls []func(context.Context) (T, error)) (T, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	var (
+		mu     sync.Mutex
+		wg     sync.WaitGroup
+		result T
+		found  bool
+		err    = errors.New("no node to ask")
+	)
+	for _, call := range calls {
+		wg.Go(func() {
+			got, callErr := call(ctx)
+			mu.Lock()
+			defer mu.Unlock()
+			switch {
+			case found:
+			case callErr != nil:
+				err = callErr
+			default:
+				result, found = got, true
+				cancel()
+			}
+		})
+	}
+	wg.Wait()
+	if !found {
+		return result, err
+	}
+	return result, nil
 }
 
 func etcdMembers(ctx context.Context, c *client.Client, nodeID string) ([]*machineapi.EtcdMember, error) {
-	ctx, cancel := context.WithTimeout(client.WithNode(ctx, nodeID), nodeTimeout)
+	ctx, cancel := context.WithTimeout(client.WithNode(ctx, nodeID), etcdTimeout)
 	defer cancel()
 
 	resp, err := c.EtcdMemberList(ctx, &machineapi.EtcdMemberListRequest{})
@@ -112,15 +149,12 @@ func etcdMembers(ctx context.Context, c *client.Client, nodeID string) ([]*machi
 	return m.GetMembers(), nil
 }
 
-// memberNode finds the node an etcd member runs on: the one with the
-// member's hostname, or with an address the member advertises to its peers.
-// It returns "" when no node matches.
+// memberNode finds the node an etcd member runs on: the one with an address
+// the member advertises to its peers, or else the one with the member's
+// hostname. The address comes first because hostnames are not unique: two
+// nodes with the same one would both map to the first. It returns "" when no
+// node matches.
 func memberNode(m *machineapi.EtcdMember, candidates []nodeRef) string {
-	for _, ref := range candidates {
-		if m.GetHostname() != "" && ref.Hostname == m.GetHostname() {
-			return ref.ID
-		}
-	}
 	for _, peer := range m.GetPeerUrls() {
 		u, err := url.Parse(peer)
 		if err != nil {
@@ -132,11 +166,16 @@ func memberNode(m *machineapi.EtcdMember, candidates []nodeRef) string {
 			}
 		}
 	}
+	for _, ref := range candidates {
+		if m.GetHostname() != "" && ref.Hostname == m.GetHostname() {
+			return ref.ID
+		}
+	}
 	return ""
 }
 
 func etcdStatus(ctx context.Context, c *client.Client, m etcdMemberInfo) etcdStatusInfo {
-	ctx, cancel := context.WithTimeout(client.WithNode(ctx, m.nodeID), nodeTimeout)
+	ctx, cancel := context.WithTimeout(client.WithNode(ctx, m.nodeID), etcdTimeout)
 	defer cancel()
 
 	resp, err := c.EtcdStatus(ctx)
@@ -156,16 +195,15 @@ func etcdStatus(ctx context.Context, c *client.Client, m etcdMemberInfo) etcdSta
 	return etcdStatusInfo{leader: status.GetLeader(), dbSize: status.GetDbSize()}
 }
 
-// etcdAlarms returns the active alarm types, each once. Alarms are optional:
-// on error there are none.
-func etcdAlarms(ctx context.Context, c *client.Client, nodeID string) []string {
-	ctx, cancel := context.WithTimeout(client.WithNode(ctx, nodeID), nodeTimeout)
+// etcdAlarms returns the active alarm types, each once.
+func etcdAlarms(ctx context.Context, c *client.Client, nodeID string) ([]string, error) {
+	ctx, cancel := context.WithTimeout(client.WithNode(ctx, nodeID), etcdTimeout)
 	defer cancel()
 
 	alarms := []string{}
 	resp, err := c.EtcdAlarmList(ctx)
 	if err != nil {
-		return alarms
+		return nil, rpcErr(ctx, err)
 	}
 	for _, m := range resp.GetMessages() {
 		for _, a := range m.GetMemberAlarms() {
@@ -175,5 +213,5 @@ func etcdAlarms(ctx context.Context, c *client.Client, nodeID string) []string {
 		}
 	}
 	slices.Sort(alarms)
-	return slices.Compact(alarms)
+	return slices.Compact(alarms), nil
 }

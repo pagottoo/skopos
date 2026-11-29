@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/pagottoo/skopos/internal/talos"
 )
@@ -29,6 +30,64 @@ func TestCPURatio(t *testing.T) {
 				t.Fatalf("got %v, %v; want %v, %v", got, ok, tc.want, tc.ok)
 			}
 		})
+	}
+}
+
+func TestCPUStep(t *testing.T) {
+	now := time.Now()
+	stored := func(age time.Duration) cpuEntry {
+		return cpuEntry{sample: cpuSample{total: 100, idle: 80}, at: now.Add(-age), ratio: 0.25}
+	}
+	cur := cpuSample{total: 200, idle: 130} // half busy since the stored sample
+
+	t.Run("no entry: a second sample is needed", func(t *testing.T) {
+		if _, ok := cpuStep(cpuEntry{}, false, cur, now); ok {
+			t.Fatal("got a usage from one sample")
+		}
+	})
+	// Another poller asked a moment ago: the interval is too short to
+	// measure, and replacing the sample would shorten the next one too.
+	t.Run("younger than a second: the stored ratio, sample kept", func(t *testing.T) {
+		prev := stored(300 * time.Millisecond)
+		next, ok := cpuStep(prev, true, cur, now)
+		if !ok || next != prev {
+			t.Fatalf("got %+v, %v; want the stored entry unchanged", next, ok)
+		}
+	})
+	t.Run("in between: computed against the stored sample, which is replaced", func(t *testing.T) {
+		for _, age := range []time.Duration{time.Second, 5 * time.Second, time.Minute} {
+			next, ok := cpuStep(stored(age), true, cur, now)
+			if want := (cpuEntry{sample: cur, at: now, ratio: 0.5}); !ok || next != want {
+				t.Fatalf("age %v: got %+v, %v; want %+v", age, next, ok, want)
+			}
+		}
+	})
+	t.Run("older than a minute: treated as absent", func(t *testing.T) {
+		if _, ok := cpuStep(stored(time.Minute+time.Second), true, cur, now); ok {
+			t.Fatal("used a sample from long ago")
+		}
+	})
+	t.Run("counters went backwards (reboot): a second sample is needed", func(t *testing.T) {
+		if _, ok := cpuStep(stored(5*time.Second), true, cpuSample{total: 10, idle: 5}, now); ok {
+			t.Fatal("got a usage across a reboot")
+		}
+	})
+}
+
+func TestDedupeByIDKeepsTheFirstOfEachID(t *testing.T) {
+	// Sorted by hostname, as discovery does: the two with one ID are not adjacent.
+	refs := []nodeRef{
+		{ID: "10.0.0.1", Hostname: "a"},
+		{ID: "10.0.0.2", Hostname: "b"},
+		{ID: "10.0.0.1", Hostname: "c"},
+		{ID: "10.0.0.2", Hostname: "b"},
+	}
+	got := dedupeByID(refs)
+	if len(got) != 2 || got[0].Hostname != "a" || got[1].Hostname != "b" {
+		t.Fatalf("got %+v", got)
+	}
+	if got := dedupeByID(nil); got == nil || len(got) != 0 {
+		t.Fatalf("nil input: got %#v, want an empty, non-nil slice", got)
 	}
 }
 
@@ -128,7 +187,7 @@ func TestBuildEtcdJoinsMembersWithTheirStatus(t *testing.T) {
 		2: {leader: 1, dbSize: 200},
 		3: {err: errors.New("connection refused")},
 	}
-	got := buildEtcd(members, statuses, []string{"NOSPACE"}, func(id uint64) string { return "id-" + string(rune('0'+id)) })
+	got := buildEtcd(members, statuses, []string{"NOSPACE"}, nil, func(id uint64) string { return "id-" + string(rune('0'+id)) })
 
 	if len(got.Members) != 3 {
 		t.Fatalf("got %d members", len(got.Members))
@@ -143,22 +202,37 @@ func TestBuildEtcdJoinsMembersWithTheirStatus(t *testing.T) {
 	if m3.Error != "connection refused" || m3.Leader || m3.DBSizeBytes != 0 {
 		t.Errorf("unreachable: %+v", m3)
 	}
-	if len(got.Alarms) != 1 || got.Alarms[0] != "NOSPACE" {
-		t.Errorf("alarms: %v", got.Alarms)
+	if len(got.Alarms) != 1 || got.Alarms[0] != "NOSPACE" || got.AlarmsError != "" {
+		t.Errorf("alarms: %v, error %q", got.Alarms, got.AlarmsError)
 	}
 }
 
 func TestBuildEtcdNeverReturnsNilSlices(t *testing.T) {
-	got := buildEtcd(nil, nil, nil, func(uint64) string { return "" })
+	got := buildEtcd(nil, nil, nil, nil, func(uint64) string { return "" })
 	if got.Members == nil || got.Alarms == nil {
 		t.Fatalf("got %+v", got)
+	}
+	got = buildEtcd(nil, nil, nil, errors.New("x"), func(uint64) string { return "" })
+	if got.Members == nil || got.Alarms == nil {
+		t.Fatalf("with an alarms error: got %+v", got)
+	}
+}
+
+// Alarms that could not be read are unknown, not absent.
+func TestBuildEtcdReportsAnAlarmListFailure(t *testing.T) {
+	got := buildEtcd(nil, nil, []string{"NOSPACE"}, errors.New("deadline exceeded"), func(uint64) string { return "" })
+	if got.AlarmsError != "deadline exceeded" {
+		t.Errorf("AlarmsError = %q", got.AlarmsError)
+	}
+	if len(got.Alarms) != 0 {
+		t.Errorf("Alarms = %v, want empty", got.Alarms)
 	}
 }
 
 // A member with no status entry was never asked (for example, it has no node
 // that Skopos could match). It is reported as such, not as healthy.
 func TestBuildEtcdMarksMembersWithoutStatus(t *testing.T) {
-	got := buildEtcd([]etcdMemberInfo{{id: 9, hostname: "cp-9"}}, map[uint64]etcdStatusInfo{}, nil,
+	got := buildEtcd([]etcdMemberInfo{{id: 9, hostname: "cp-9"}}, map[uint64]etcdStatusInfo{}, nil, nil,
 		func(uint64) string { return "x" })
 	if got.Members[0].Error == "" {
 		t.Fatal("member without status has no error")
@@ -200,6 +274,7 @@ func TestConfigNodes(t *testing.T) {
 		{"nodes win", []string{"10.0.0.5"}, []string{"10.0.0.1"}, []string{"10.0.0.5"}},
 		{"endpoints lose their port", nil, []string{"127.0.0.1:54694", "10.0.0.1", "cp.example.com:50000"}, []string{"127.0.0.1", "10.0.0.1", "cp.example.com"}},
 		{"IPv6", nil, []string{"[fd00::1]:50000", "[fd00::2]", "fd00::3"}, []string{"fd00::1", "fd00::2", "fd00::3"}},
+		{"URLs", nil, []string{"https://omni.example.com:443", "https://cp.example.com", "https://[fd00::1]:443/path"}, []string{"omni.example.com", "cp.example.com", "fd00::1"}},
 		{"nothing", nil, nil, []string{}},
 	}
 	for _, tc := range cases {

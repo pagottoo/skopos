@@ -108,6 +108,9 @@ type Mount struct {
 type Etcd struct {
 	Members []EtcdMember `json:"members"`
 	Alarms  []string     `json:"alarms"`
+	// AlarmsError is set when the alarms could not be read. Alarms is then
+	// empty, which does not mean there are none.
+	AlarmsError string `json:"alarmsError,omitempty"`
 }
 
 type EtcdMember struct {

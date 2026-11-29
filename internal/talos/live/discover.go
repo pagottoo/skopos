@@ -3,6 +3,7 @@ package live
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -31,16 +32,69 @@ type discovery struct {
 	nodes []nodeRef
 }
 
+// discoveryCall is a node list being fetched. Callers that arrive meanwhile
+// wait for done instead of asking the cluster again; nodes and err are set
+// before done is closed.
+type discoveryCall struct {
+	done  chan struct{}
+	nodes []nodeRef
+	err   error
+}
+
 // nodes returns the nodes of a cluster, sorted by hostname.
 func (r *Reader) nodes(ctx context.Context, c *client.Client, contextName string) ([]nodeRef, error) {
-	r.mu.Lock()
-	cached, ok := r.discovered[contextName]
-	r.mu.Unlock()
-	if ok && time.Since(cached.at) < discoveryTTL {
-		return cached.nodes, nil
-	}
+	return r.cachedNodes(ctx, contextName, func(ctx context.Context) ([]nodeRef, error) {
+		return discover(ctx, c)
+	})
+}
 
-	ctx, cancel := context.WithTimeout(ctx, nodeTimeout)
+// cachedNodes returns the cached node list of a context, or calls fetch when
+// there is none or it has expired. Concurrent callers share one fetch: the
+// first runs it, under its own context, and the others wait for its result.
+// A failure is not cached.
+func (r *Reader) cachedNodes(ctx context.Context, contextName string, fetch func(context.Context) ([]nodeRef, error)) ([]nodeRef, error) {
+	for {
+		r.mu.Lock()
+		if cached, ok := r.discovered[contextName]; ok && time.Since(cached.at) < discoveryTTL {
+			r.mu.Unlock()
+			return cached.nodes, nil
+		}
+		call, running := r.discovering[contextName]
+		if !running {
+			call = &discoveryCall{done: make(chan struct{})}
+			r.discovering[contextName] = call
+		}
+		r.mu.Unlock() // not held while fetching or waiting
+
+		if !running {
+			call.nodes, call.err = fetch(ctx)
+			r.mu.Lock()
+			if call.err == nil {
+				r.discovered[contextName] = discovery{at: time.Now(), nodes: call.nodes}
+			}
+			delete(r.discovering, contextName)
+			r.mu.Unlock()
+			close(call.done)
+			return call.nodes, call.err
+		}
+
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-call.done:
+		}
+		// The fetch ran under another request's context. If that request
+		// was cancelled, its failure is not this caller's: try again.
+		if errors.Is(call.err, context.Canceled) && ctx.Err() == nil {
+			continue
+		}
+		return call.nodes, call.err
+	}
+}
+
+// discover asks the cluster for its nodes.
+func discover(ctx context.Context, c *client.Client) ([]nodeRef, error) {
+	ctx, cancel := context.WithTimeout(ctx, discoveryTimeout)
 	defer cancel()
 
 	refs := []nodeRef{}
@@ -87,13 +141,7 @@ func (r *Reader) nodes(ctx context.Context, c *client.Client, contextName string
 	slices.SortFunc(refs, func(a, b nodeRef) int {
 		return cmp.Or(cmp.Compare(a.Hostname, b.Hostname), cmp.Compare(a.ID, b.ID))
 	})
-	// The ID is the key of a node; a talosconfig can list an address twice.
-	refs = slices.CompactFunc(refs, func(a, b nodeRef) bool { return a.ID == b.ID })
-
-	r.mu.Lock()
-	r.discovered[contextName] = discovery{at: time.Now(), nodes: refs}
-	r.mu.Unlock()
-	return refs, nil
+	return dedupeByID(refs), nil
 }
 
 // node looks a node up by ID.
@@ -113,7 +161,7 @@ func (r *Reader) node(ctx context.Context, c *client.Client, contextName, id str
 // clusterName returns the cluster's own name, or the context name when the
 // cluster does not report one (the resource is optional on old versions).
 func (r *Reader) clusterName(ctx context.Context, c *client.Client, contextName string) string {
-	ctx, cancel := context.WithTimeout(ctx, nodeTimeout)
+	ctx, cancel := context.WithTimeout(ctx, discoveryTimeout)
 	defer cancel()
 
 	info, err := safe.StateGetByID[*cluster.Info](ctx, c.COSI, cluster.InfoID)

@@ -37,12 +37,19 @@ func ResolveConfigPath(explicit string) (string, error) {
 
 // loadConfig reads a talosconfig. It does not use clientconfig.Open, which
 // creates the file and its directory when they are missing.
-func loadConfig(path string) (*clientconfig.Config, error) {
+func loadConfig(path string) (cfg *clientconfig.Config, err error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read talosconfig: %w", err)
 	}
-	cfg, err := clientconfig.FromBytes(data)
+	// FromBytes dereferences every context, so a null one ("name: ~") makes
+	// it panic. After it returns, no context is nil.
+	defer func() {
+		if p := recover(); p != nil {
+			cfg, err = nil, fmt.Errorf("parse talosconfig %s: the parser failed, as it does for a context with no value (%v)", path, p)
+		}
+	}()
+	cfg, err = clientconfig.FromBytes(data)
 	// An empty file parses to an empty config with io.EOF.
 	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("parse talosconfig %s: %w", path, err)

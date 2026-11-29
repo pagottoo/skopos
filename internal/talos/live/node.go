@@ -99,8 +99,9 @@ func (r *Reader) summary(ctx context.Context, c *client.Client, contextName stri
 			n.Role = roleFromMachineType(mt.MachineType().String())
 		}
 	}
-	n.KubeletVersion = kubeletVersion(ctx, c)
-	n.CPUUsage = r.cpuUsage(ctx, c, cpuKey{contextName, ref.ID}, sampleOf(stat.GetCpuTotal()))
+	key := nodeKey{contextName, ref.ID}
+	n.KubeletVersion = r.kubeletVersion(ctx, c, key)
+	n.CPUUsage = r.cpuUsage(ctx, c, key, sampleOf(stat.GetCpuTotal()))
 
 	return nodeSummary{node: n, conditions: conditions}, nil
 }
@@ -124,21 +125,21 @@ func sampleOf(s *machineapi.CPUStat) cpuSample {
 	}
 }
 
-// cpuUsage compares cur with the node's previous sample. With no previous
-// sample, or one that cannot be compared (the node rebooted), it waits and
-// takes a second one. It returns 0 when usage cannot be determined.
-func (r *Reader) cpuUsage(ctx context.Context, c *client.Client, key cpuKey, cur cpuSample) float64 {
-	// ponytail: samples of nodes that left the cluster are never dropped;
+// cpuUsage reports the node's CPU usage given a fresh sample; cpuStep decides
+// how. When the stored measurement cannot be used it waits and takes a
+// second sample. It returns 0 when usage cannot be determined.
+func (r *Reader) cpuUsage(ctx context.Context, c *client.Client, key nodeKey, cur cpuSample) float64 {
+	// ponytail: entries of nodes that left the cluster are never dropped;
 	// prune against the discovered list if clusters churn through nodes.
 	r.mu.Lock()
-	prev, ok := r.cpu[key]
-	r.cpu[key] = cur
-	r.mu.Unlock()
-
+	prev, has := r.cpu[key]
+	next, ok := cpuStep(prev, has, cur, time.Now())
 	if ok {
-		if usage, ok := cpuRatio(prev, cur); ok {
-			return usage
-		}
+		r.cpu[key] = next
+	}
+	r.mu.Unlock()
+	if ok {
+		return next.ratio
 	}
 
 	select {
@@ -150,21 +151,63 @@ func (r *Reader) cpuUsage(ctx context.Context, c *client.Client, key cpuKey, cur
 	if err != nil {
 		return 0
 	}
-	next := sampleOf(stat.GetCpuTotal())
+	second := sampleOf(stat.GetCpuTotal())
+	usage, ok := cpuRatio(cur, second)
+	if !ok {
+		return 0
+	}
 	r.mu.Lock()
-	r.cpu[key] = next
+	r.cpu[key] = cpuEntry{sample: second, at: time.Now(), ratio: usage}
 	r.mu.Unlock()
-	usage, _ := cpuRatio(cur, next)
 	return usage
 }
 
+// kubeletTTL is how long a kubelet version read from the image list is
+// reused. That list is long, and the version changes only with a Kubernetes
+// upgrade.
+const kubeletTTL = 5 * time.Minute
+
+type kubeletEntry struct {
+	version string
+	at      time.Time
+}
+
 // kubeletVersion is the tag of the kubelet image, or "" when it cannot be read.
-func kubeletVersion(ctx context.Context, c *client.Client) string {
+func (r *Reader) kubeletVersion(ctx context.Context, c *client.Client, key nodeKey) string {
 	// KubeletStatus exists from Talos 1.14. KubeletSpec has the image on
 	// every version, but it is sensitive and needs os:admin.
 	if ks, err := safe.StateGetByID[*k8s.KubeletStatus](ctx, c.COSI, k8s.KubeletID); err == nil && ks.TypedSpec().Image != "" {
 		return versionFromImage(ks.TypedSpec().Image)
 	}
+
+	if version, ok := r.cachedKubelet(key, time.Now()); ok {
+		return version
+	}
+	version := kubeletVersionFromImageList(ctx, c)
+	r.storeKubelet(key, version, time.Now())
+	return version
+}
+
+func (r *Reader) cachedKubelet(key nodeKey, now time.Time) (string, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	cached, ok := r.kubelet[key]
+	return cached.version, ok && now.Sub(cached.at) < kubeletTTL
+}
+
+// storeKubelet caches answers only: "" (a failure, or an ambiguous image
+// list) is asked again next time.
+func (r *Reader) storeKubelet(key nodeKey, version string, now time.Time) {
+	if version == "" {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.kubelet[key] = kubeletEntry{version: version, at: now}
+}
+
+// kubeletVersionFromImageList is the fallback for Talos before 1.14.
+func kubeletVersionFromImageList(ctx context.Context, c *client.Client) string {
 	// Older Talos. The container list is no help: its "system" namespace is
 	// the system containerd (apid, trustd), while the kubelet runs in the
 	// "system" namespace of the CRI containerd, which only the image list
