@@ -35,8 +35,6 @@ export type FleetSummary = {
   /** Distinct versions among reachable nodes, oldest first. */
   talosVersions: string[];
   kubeletVersions: string[];
-  /** Mean of reachable nodes, 0 to 1. */
-  cpuUsage: number;
   memoryUsedBytes: number;
   memoryTotalBytes: number;
 };
@@ -52,7 +50,6 @@ export function summarize(nodes: Node[]): FleetSummary {
     unreachable: nodes.filter((n) => !!n.error),
     talosVersions: distinct(reachable.map((n) => n.talosVersion)),
     kubeletVersions: distinct(reachable.map((n) => n.kubeletVersion)),
-    cpuUsage: reachable.length ? sum((n) => n.cpuUsage) / reachable.length : 0,
     memoryUsedBytes: sum((n) => n.memoryUsedBytes),
     memoryTotalBytes: sum((n) => n.memoryTotalBytes),
   };

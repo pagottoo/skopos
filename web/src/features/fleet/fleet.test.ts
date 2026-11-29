@@ -78,14 +78,10 @@ describe("summarize", () => {
   it("lists distinct kubelet versions", () => {
     expect(summarize(all).kubeletVersions).toEqual(["v1.32.3"]);
   });
-  it("averages CPU and sums memory over reachable nodes only", () => {
+  it("sums memory over reachable nodes only", () => {
     const s = summarize(all);
-    expect(s.cpuUsage).toBeCloseTo((0.4 + 0.2 + 0.6) / 3);
     expect(s.memoryUsedBytes).toBe(3);
     expect(s.memoryTotalBytes).toBe(12);
-  });
-  it("reports zero usage when no node is reachable", () => {
-    expect(summarize([down]).cpuUsage).toBe(0);
   });
 });
 

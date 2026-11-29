@@ -37,7 +37,6 @@ export const t = {
     metricNodesReady: "Nodes ready",
     metricTalos: "Talos version",
     metricTalosMixed: (n: number) => `${n} versions in use`,
-    metricCpu: "Cluster CPU",
     metricMemory: "Cluster memory",
     tableTitle: "Nodes",
     tableCount: (shown: number, total: number) =>

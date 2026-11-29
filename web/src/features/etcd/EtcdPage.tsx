@@ -1,0 +1,86 @@
+import { useParams } from "react-router-dom";
+import { Database } from "lucide-react";
+import { useEtcd } from "../../api/queries";
+import type { EtcdMember } from "../../api/types";
+import { QueryState } from "../../app/QueryState";
+import { UpdatedAgo } from "../../app/UpdatedAgo";
+import { fleetPath, nodePath } from "../../app/paths";
+import { Alert, Badge, Card, DataTable, Metric, PageHeader, StatusBadge, type Column } from "../../components";
+import { t } from "../../i18n/en";
+import { formatBytes } from "../../lib/format";
+import { etcdHealth, etcdSummary, memberRole } from "./etcd";
+
+const ICON = { size: 14, strokeWidth: 1.75, "aria-hidden": true } as const;
+
+const ROLE_BADGE = {
+  leader: <Badge tone="beacon">{t.etcd.roleLeader}</Badge>,
+  learner: <Badge tone="info">{t.etcd.roleLearner}</Badge>,
+  follower: <Badge tone="outline">{t.etcd.roleFollower}</Badge>,
+};
+
+const columns = (ctx: string): Column<EtcdMember>[] => [
+  { key: "id", header: t.etcd.colId, kind: "mono" },
+  {
+    key: "hostname",
+    header: t.etcd.colNode,
+    kind: "primary",
+    render: (m) => (
+      <a className="sk-link" href={nodePath(ctx, m.hostname)}>
+        {m.hostname}
+      </a>
+    ),
+  },
+  { key: "role", header: t.etcd.colRole, render: (m) => ROLE_BADGE[memberRole(m)] },
+  {
+    key: "status",
+    header: t.etcd.colStatus,
+    render: (m) => (
+      <span title={m.error}>
+        <StatusBadge status={m.error ? "Unreachable" : "Healthy"} />
+      </span>
+    ),
+  },
+  {
+    key: "dbSize",
+    header: t.etcd.colDbSize,
+    kind: "num",
+    render: (m) => (m.error ? t.common.missing : formatBytes(m.dbSizeBytes)),
+  },
+];
+
+export function EtcdPage() {
+  const { ctx = "" } = useParams();
+  const etcd = useEtcd(ctx);
+
+  return (
+    <QueryState query={etcd}>
+      {(data) => {
+        const s = etcdSummary(data);
+        return (
+          <>
+            <PageHeader
+              crumbs={[{ label: ctx, href: fleetPath(ctx) }, { label: t.etcd.title }]}
+              title={t.etcd.title}
+              status={<StatusBadge status={etcdHealth(data)} />}
+              description={[t.etcd.members(s.total), s.leader ? t.etcd.leader(s.leader) : t.etcd.noLeader].join(" · ")}
+            />
+
+            {data.alarms.map((alarm) => (
+              <Alert key={alarm} tone="danger" title={t.etcd.alarmTitle(alarm)} />
+            ))}
+
+            <div className="sk-grid sk-grid--3">
+              <Metric label={t.etcd.metricMembers} icon={<Database {...ICON} />} value={`${s.reachable}/${s.total}`} />
+              <Metric label={t.etcd.metricLeader} value={s.leader ?? t.common.missing} />
+              <Metric label={t.etcd.metricDbSize} value={formatBytes(s.dbSizeBytes)} />
+            </div>
+
+            <Card flush title={t.etcd.tableTitle} subtitle={<UpdatedAgo at={etcd.dataUpdatedAt} />}>
+              <DataTable columns={columns(ctx)} rows={data.members} rowKey={(m) => m.id} />
+            </Card>
+          </>
+        );
+      }}
+    </QueryState>
+  );
+}
