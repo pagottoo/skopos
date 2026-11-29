@@ -1,10 +1,11 @@
 import { useEffect } from "react";
-import { Outlet, useMatch, useNavigate, useParams } from "react-router-dom";
+import { Outlet, useLocation, useMatch, useNavigate, useParams } from "react-router-dom";
 import { Database, Moon, Server, Sun } from "lucide-react";
 import { useCluster, useContexts, useSession } from "../api/queries";
 import { AppShell, Badge, Button, Select, StatusBadge, TopbarSpacer } from "../components";
 import { clusterHealth, nodeStatus } from "../features/fleet/fleet";
 import { t } from "../i18n/en";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { etcdPath, fleetPath } from "./paths";
 import { useMediaQuery, useTheme } from "./hooks";
 
@@ -35,6 +36,7 @@ function useClientSideLinks() {
 export function Shell() {
   const { ctx = "" } = useParams();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   // Matching the route, not the path text, is correct for context names that need URL encoding.
   const onEtcd = useMatch("/c/:ctx/etcd/*") !== null;
   const session = useSession();
@@ -97,7 +99,9 @@ export function Shell() {
         )
       }
     >
-      <Outlet />
+      <ErrorBoundary key={pathname}>
+        <Outlet />
+      </ErrorBoundary>
     </AppShell>
   );
 }

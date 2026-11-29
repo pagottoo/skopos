@@ -3,6 +3,7 @@ import { useContexts } from "../api/queries";
 import { Alert, Button, Card } from "../components";
 import { FleetPage } from "../features/fleet/FleetPage";
 import { t } from "../i18n/en";
+import { fleetPath } from "./paths";
 import { Shell } from "./Shell";
 
 /** "/" has no context yet: send the user to the default one. */
@@ -24,7 +25,14 @@ function DefaultContextRedirect() {
       </div>
     );
   }
-  return <Navigate to={`/c/${encodeURIComponent(contexts.data.default)}`} replace />;
+  if (!contexts.data.default) {
+    return (
+      <div className="sk-root sk-main__inner">
+        <Alert tone="warn" title={t.errors.noContexts} />
+      </div>
+    );
+  }
+  return <Navigate to={fleetPath(contexts.data.default)} replace />;
 }
 
 function NotBuiltYet() {
