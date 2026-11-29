@@ -157,34 +157,6 @@ func first[T any](messages []T) (T, error) {
 	return messages[0], nil
 }
 
-func (r *Reader) Etcd(ctx context.Context, contextName string) (talos.Etcd, error) {
-	if _, err := r.clientFor(contextName); err != nil {
-		return talos.Etcd{}, err
-	}
-	return talos.Etcd{}, errors.New("not implemented")
-}
-
-func (r *Reader) Services(ctx context.Context, contextName, node string) ([]talos.Service, error) {
-	if _, err := r.clientFor(contextName); err != nil {
-		return nil, err
-	}
-	return nil, errors.New("not implemented")
-}
-
-func (r *Reader) Network(ctx context.Context, contextName, node string) (talos.Network, error) {
-	if _, err := r.clientFor(contextName); err != nil {
-		return talos.Network{}, err
-	}
-	return talos.Network{}, errors.New("not implemented")
-}
-
-func (r *Reader) Disks(ctx context.Context, contextName, node string) (talos.Disks, error) {
-	if _, err := r.clientFor(contextName); err != nil {
-		return talos.Disks{}, err
-	}
-	return talos.Disks{}, errors.New("not implemented")
-}
-
 func (r *Reader) Logs(ctx context.Context, contextName, node, service string) (io.ReadCloser, error) {
 	if _, err := r.clientFor(contextName); err != nil {
 		return nil, err
