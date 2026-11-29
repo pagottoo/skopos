@@ -7,6 +7,8 @@ import { Card, Meter, PageHeader, StatusBadge, Tabs } from "../../components";
 import { t } from "../../i18n/en";
 import { formatBytes } from "../../lib/format";
 import { nodeStatus } from "../fleet/fleet";
+import { DisksTab } from "./tabs/DisksTab";
+import { NetworkTab } from "./tabs/NetworkTab";
 import { OverviewTab } from "./tabs/OverviewTab";
 import { ServicesTab } from "./tabs/ServicesTab";
 
@@ -95,6 +97,8 @@ export function NodePage() {
 
             {active === "overview" && <OverviewTab node={n} />}
             {active === "services" && <ServicesTab ctx={ctx} node={node} />}
+            {active === "network" && <NetworkTab ctx={ctx} node={node} />}
+            {active === "disks" && <DisksTab ctx={ctx} node={node} />}
           </>
         )}
       </QueryState>
