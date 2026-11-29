@@ -122,7 +122,8 @@ export function Meter({ label, value, max = 100, display, thresholds = { warn: 7
 }
 
 /* ---------- LogViewer ---------- */
-export type LogLine = { ts: string; level?: "info" | "warn" | "error" | "debug"; msg: string };
+/** `id` is a stable key for a line; set it when lines are dropped from the front of a streaming buffer. */
+export type LogLine = { id?: number; ts: string; level?: "info" | "warn" | "error" | "debug"; msg: string };
 export type LogViewerProps = { title: string; lines: LogLine[]; height?: number | string; following?: boolean; onToggleFollow?: () => void; onDownload?: () => void; highlight?: string; toolbar?: React.ReactNode };
 function mark(msg: string, q?: string) {
   if (!q) return msg;
@@ -144,7 +145,7 @@ export function LogViewer({ title, lines, height = 320, following = true, onTogg
       </div>
       <div className="sk-log__body" ref={ref} style={{ height }} role="log" aria-live={following ? "polite" : "off"}>
         {lines.map((l, i) => (
-          <div className="sk-log__line" key={i}>
+          <div className="sk-log__line" key={l.id ?? i}>
             <span className="sk-log__ts">{l.ts}</span>
             <span className={cx("sk-log__lvl", l.level && `sk-log__lvl--${l.level}`)}>{(l.level ?? "").toUpperCase()}</span>
             <span className="sk-log__msg">{mark(l.msg, highlight)}</span>

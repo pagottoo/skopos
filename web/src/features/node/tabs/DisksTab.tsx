@@ -3,7 +3,7 @@ import type { Disk, Mount } from "../../../api/types";
 import { QueryState } from "../../../app/QueryState";
 import { Card, DataTable, Meter, type Column } from "../../../components";
 import { t } from "../../../i18n/en";
-import { formatBytes } from "../../../lib/format";
+import { formatBytes, formatUsage } from "../../../lib/format";
 
 const diskColumns: Column<Disk>[] = [
   { key: "device", header: t.node.colDevice, kind: "mono" },
@@ -26,7 +26,7 @@ const mountColumns: Column<Mount>[] = [
           label={t.node.used}
           value={used}
           max={m.sizeBytes || 1}
-          display={`${formatBytes(used)} / ${formatBytes(m.sizeBytes)}`}
+          display={formatUsage(used, m.sizeBytes)}
         />
       );
     },

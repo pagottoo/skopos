@@ -11,6 +11,11 @@ export function formatPercent(ratio: number): string {
   return `${Math.round(ratio * 100)}%`;
 }
 
+/** "3.0 GiB / 8.0 GiB". */
+export function formatUsage(usedBytes: number, totalBytes: number): string {
+  return `${formatBytes(usedBytes)} / ${formatBytes(totalBytes)}`;
+}
+
 export function formatUptime(seconds: number): string {
   const minutes = Math.floor(seconds / 60);
   const hours = Math.floor(minutes / 60);

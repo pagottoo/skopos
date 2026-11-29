@@ -1,15 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { appendLine, decodeEvent, formatClock } from "./lineStream";
+import { appendLines, decodeEvent, formatClock } from "./lineStream";
 
-describe("appendLine", () => {
+describe("appendLines", () => {
   it("appends without mutating the input", () => {
     const before = ["a"];
-    expect(appendLine(before, "b", 10)).toEqual(["a", "b"]);
+    expect(appendLines(before, ["b", "c"], 10)).toEqual(["a", "b", "c"]);
     expect(before).toEqual(["a"]);
   });
-  it("drops the oldest lines once the cap is reached", () => {
-    expect(appendLine(["a", "b", "c"], "d", 3)).toEqual(["b", "c", "d"]);
-    expect(appendLine(["a", "b", "c", "d", "e"], "f", 3)).toEqual(["d", "e", "f"]);
+  it("keeps only the newest lines once the cap is passed", () => {
+    expect(appendLines(["a", "b", "c"], ["d"], 3)).toEqual(["b", "c", "d"]);
+    expect(appendLines(["a", "b"], ["c", "d", "e", "f"], 3)).toEqual(["d", "e", "f"]);
+  });
+  it("returns the lines unchanged when nothing is added", () => {
+    expect(appendLines(["a"], [], 3)).toEqual(["a"]);
   });
 });
 

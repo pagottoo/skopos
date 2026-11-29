@@ -39,9 +39,9 @@ export function Badge({ tone = "neutral", dot, pulse, icon, children }: BadgePro
 /** Maps Talos / Kubernetes states to a tone. Extend here, never pick colors in screens. */
 export const STATUS_TONE: Record<string, Tone> = {
   Running: "ok", Ready: "ok", Healthy: "ok", Finished: "ok", Up: "ok",
-  Booting: "info", Installing: "info", Maintenance: "info", Waiting: "info",
-  Upgrading: "warn", Rebooting: "warn", Degraded: "warn", Pending: "warn",
-  Failed: "danger", NotReady: "danger", Unhealthy: "danger", Stopped: "danger", Unreachable: "danger", Down: "danger", Unknown: "neutral",
+  Booting: "info", Installing: "info", Maintenance: "info", Waiting: "info", Preparing: "info", Starting: "info",
+  Upgrading: "warn", Rebooting: "warn", Degraded: "warn", Pending: "warn", Stopping: "warn",
+  Failed: "danger", NotReady: "danger", Unhealthy: "danger", Stopped: "danger", Unreachable: "danger", Down: "danger", Unknown: "neutral", Skipped: "neutral",
 };
 export type StatusBadgeProps = { status: string; label?: string };
 export function StatusBadge({ status, label }: StatusBadgeProps) {

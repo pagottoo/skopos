@@ -52,21 +52,26 @@ export function EtcdPage() {
   const { ctx = "" } = useParams();
   const etcd = useEtcd(ctx);
 
+  const crumbs = [{ label: ctx, href: fleetPath(ctx) }, { label: t.etcd.title }];
+
   return (
-    <QueryState query={etcd}>
+    <>
+      {/* While loading, or when etcd cannot be queried, the page still says where you are. */}
+      {!etcd.data && <PageHeader crumbs={crumbs} title={t.etcd.title} />}
+      <QueryState query={etcd}>
       {(data) => {
         const s = etcdSummary(data);
         return (
           <>
             <PageHeader
-              crumbs={[{ label: ctx, href: fleetPath(ctx) }, { label: t.etcd.title }]}
+              crumbs={crumbs}
               title={t.etcd.title}
               status={<StatusBadge status={etcdHealth(data)} />}
               description={[t.etcd.members(s.total), s.leader ? t.etcd.leader(s.leader) : t.etcd.noLeader].join(" · ")}
             />
 
-            {data.alarms.map((alarm) => (
-              <Alert key={alarm} tone="danger" title={t.etcd.alarmTitle(alarm)} />
+            {data.alarms.map((alarm, i) => (
+              <Alert key={`${i} ${alarm}`} tone="danger" title={t.etcd.alarmTitle(alarm)} />
             ))}
 
             <div className="sk-grid sk-grid--3">
@@ -76,11 +81,12 @@ export function EtcdPage() {
             </div>
 
             <Card flush title={t.etcd.tableTitle} subtitle={<UpdatedAgo at={etcd.dataUpdatedAt} />}>
-              <DataTable columns={columns(ctx)} rows={data.members} rowKey={(m) => m.id} />
+              <DataTable columns={columns(ctx)} rows={data.members} rowKey={(m) => m.id || m.hostname} />
             </Card>
           </>
         );
       }}
-    </QueryState>
+      </QueryState>
+    </>
   );
 }

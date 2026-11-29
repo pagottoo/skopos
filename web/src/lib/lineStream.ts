@@ -2,9 +2,10 @@
 // virtualized. Raise the cap together with adding TanStack Virtual to LogViewer.
 export const MAX_LINES = 2000;
 
-/** Returns a new array with the line appended, keeping at most `max` lines. */
-export function appendLine<T>(lines: T[], line: T, max = MAX_LINES): T[] {
-  return [...lines.slice(Math.max(0, lines.length - max + 1)), line];
+/** Returns a new array with the lines appended, keeping at most the newest `max`. */
+export function appendLines<T>(lines: T[], added: T[], max = MAX_LINES): T[] {
+  const all = [...lines, ...added];
+  return all.length > max ? all.slice(all.length - max) : all;
 }
 
 /**

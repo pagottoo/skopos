@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Outlet, useLocation, useMatch, useNavigate, useParams } from "react-router-dom";
+import { Outlet, useMatch, useNavigate, useParams } from "react-router-dom";
 import { Database, Moon, Server, Sun } from "lucide-react";
 import { useCluster, useContexts, useSession } from "../api/queries";
 import { AppShell, Badge, Button, Select, StatusBadge, TopbarSpacer } from "../components";
@@ -34,9 +34,8 @@ function useClientSideLinks() {
 
 /** The single AppShell. Pages render inside it through <Outlet />. */
 export function Shell() {
-  const { ctx = "" } = useParams();
+  const { ctx = "", node = "" } = useParams();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
   // Matching the route, not the path text, is correct for context names that need URL encoding.
   const onEtcd = useMatch("/c/:ctx/etcd/*") !== null;
   const session = useSession();
@@ -99,7 +98,8 @@ export function Shell() {
         )
       }
     >
-      <ErrorBoundary key={pathname}>
+      {/* Keyed on the page, not the full path: a tab change must not remount the page and drop keyboard focus. */}
+      <ErrorBoundary key={`${ctx} ${onEtcd ? "etcd" : node}`}>
         <Outlet />
       </ErrorBoundary>
     </AppShell>

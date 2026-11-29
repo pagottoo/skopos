@@ -6,7 +6,7 @@ import { QueryState } from "../../app/QueryState";
 import { UpdatedAgo } from "../../app/UpdatedAgo";
 import { Alert, Card, Input, Metric, PageHeader, Select, StatusBadge } from "../../components";
 import { t } from "../../i18n/en";
-import { formatBytes, formatPercent } from "../../lib/format";
+import { formatPercent, formatUsage } from "../../lib/format";
 import { etcdHealth, etcdSummary } from "../etcd/etcd";
 import { NodeTable } from "./NodeTable";
 import { SORT_KEYS, clusterHealth, filterNodes, sortNodes, summarize, type SortDir, type SortKey } from "./fleet";
@@ -112,7 +112,7 @@ export function FleetPage() {
                 label={t.fleet.metricMemory}
                 icon={<MemoryStick {...ICON} />}
                 value={s.memoryTotalBytes ? formatPercent(s.memoryUsedBytes / s.memoryTotalBytes) : t.common.missing}
-                foot={`${formatBytes(s.memoryUsedBytes)} / ${formatBytes(s.memoryTotalBytes)}`}
+                foot={formatUsage(s.memoryUsedBytes, s.memoryTotalBytes)}
               />
             </div>
 

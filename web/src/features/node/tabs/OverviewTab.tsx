@@ -2,6 +2,7 @@ import type { NodeOverview } from "../../../api/types";
 import { Alert, Card, KeyValue } from "../../../components";
 import { t } from "../../../i18n/en";
 import { formatBytes, formatUptime } from "../../../lib/format";
+import { roleLabel } from "../../../lib/labels";
 
 export function OverviewTab({ node }: { node: NodeOverview }) {
   const { hardware } = node;
@@ -12,7 +13,7 @@ export function OverviewTab({ node }: { node: NodeOverview }) {
           <KeyValue
             items={[
               { label: t.node.kvHostname, value: node.hostname, mono: true },
-              { label: t.node.kvRole, value: node.role === "controlplane" ? t.fleet.roleControlPlane : t.fleet.roleWorker },
+              { label: t.node.kvRole, value: roleLabel(node.role) },
               { label: t.node.kvStage, value: node.stage ?? t.common.missing },
               { label: t.node.kvTalos, value: node.talosVersion ?? t.common.missing, mono: true },
               { label: t.node.kvKubelet, value: node.kubeletVersion ?? t.common.missing, mono: true },

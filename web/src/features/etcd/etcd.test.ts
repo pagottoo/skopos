@@ -18,19 +18,32 @@ const down = member({ hostname: "cp-4", id: "d", dbSizeBytes: 0, error: "connect
 
 const etcd = (members: EtcdMember[], alarms: string[] = []): Etcd => ({ members, alarms });
 
+const follower2 = member({ hostname: "cp-5", id: "e" });
+const down2 = member({ hostname: "cp-6", id: "f", dbSizeBytes: 0, error: "timeout" });
+
 describe("etcdHealth", () => {
   it("is Healthy when every member answers, one leads and there are no alarms", () => {
     expect(etcdHealth(etcd([leader, follower, learner]))).toBe("Healthy");
+    expect(etcdHealth(etcd([leader]))).toBe("Healthy");
   });
-  it("is Degraded when a member is unreachable", () => {
+  it("is Degraded when a member is unreachable but a quorum still answers", () => {
     expect(etcdHealth(etcd([leader, follower, down]))).toBe("Degraded");
   });
-  it("is Degraded when an alarm is active", () => {
-    expect(etcdHealth(etcd([leader, follower], ["NOSPACE"]))).toBe("Degraded");
+  it("is Degraded, not Failed, when the unreachable member is the leader and a quorum answers", () => {
+    expect(etcdHealth(etcd([{ ...leader, error: "timeout" }, follower, follower2]))).toBe("Degraded");
   });
-  it("is Failed when no reachable member is the leader", () => {
-    expect(etcdHealth(etcd([follower, learner]))).toBe("Failed");
+  it("is Failed when fewer voting members answer than a quorum, even if one still claims to lead", () => {
+    expect(etcdHealth(etcd([leader, down, down2]))).toBe("Failed");
     expect(etcdHealth(etcd([{ ...leader, error: "timeout" }, follower]))).toBe("Failed");
+  });
+  it("does not count learners toward quorum", () => {
+    expect(etcdHealth(etcd([learner]))).toBe("Failed");
+    expect(etcdHealth(etcd([leader, down, learner]))).toBe("Failed");
+  });
+  it("is Failed when an alarm is active, because etcd stops accepting writes", () => {
+    expect(etcdHealth(etcd([leader, follower], ["NOSPACE"]))).toBe("Failed");
+  });
+  it("is Failed for an empty member list", () => {
     expect(etcdHealth(etcd([]))).toBe("Failed");
   });
 });

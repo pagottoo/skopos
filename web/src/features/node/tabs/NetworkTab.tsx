@@ -39,7 +39,7 @@ export function NetworkTab({ ctx, node }: { ctx: string; node: string }) {
             <DataTable
               columns={routeColumns}
               rows={n.routes}
-              rowKey={(r) => `${r.destination} ${r.gateway} ${r.interface}`}
+              rowKey={(r) => `${r.destination} ${r.gateway} ${r.interface} ${r.metric}`}
             />
           </Card>
         </>

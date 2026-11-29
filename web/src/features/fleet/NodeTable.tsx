@@ -2,7 +2,7 @@ import { useNavigate } from "react-router-dom";
 import type { Node } from "../../api/types";
 import { Badge, DataTable, StatusBadge, type Column, type TableSort } from "../../components";
 import { t } from "../../i18n/en";
-import { formatBytes, formatPercent, formatUptime } from "../../lib/format";
+import { formatPercent, formatUptime, formatUsage } from "../../lib/format";
 import { nodePath } from "../../app/paths";
 import { nodeStatus } from "./fleet";
 
@@ -53,7 +53,7 @@ const columns = (ctx: string): Column<Node>[] => [
     header: t.fleet.colMemory,
     kind: "num",
     sortable: true,
-    render: (n) => metric(n, () => `${formatBytes(n.memoryUsedBytes)} / ${formatBytes(n.memoryTotalBytes)}`),
+    render: (n) => metric(n, () => formatUsage(n.memoryUsedBytes, n.memoryTotalBytes)),
   },
   { key: "uptime", header: t.fleet.colUptime, kind: "num", sortable: true, render: (n) => metric(n, () => formatUptime(n.uptimeSeconds)) },
 ];

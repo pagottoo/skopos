@@ -1708,3 +1708,46 @@ git commit -m "feat(web): add live logs and dmesg tabs"
 - Keyboard shortcuts (`g f`, `g e`, search with `Ctrl K`) from `screens.md` are not built.
 - The context selector is still a native select.
 - The Overview tab has no kernel version or install disk; the API does not report them.
+
+## Changes made after the browser check and the code review
+
+Applied on top of the task code above, so the files differ from the listings
+in this plan:
+
+- **Log stream.** Lines are added to the view in batches (every 100 ms) with
+  stable ids, instead of one re-render of the whole buffer per line, which
+  froze the page on a busy stream. `appendLine` became `appendLines`.
+- **Stream errors.** A `stream-error` event stops the stream and keeps the
+  error line and what was received; before, the browser reconnected, the
+  buffer was cleared and the error vanished. A failed stream shows *Try again*.
+- **Pause** freezes the visible lines, not only the auto-scroll.
+- **Logs tab** goes through `QueryState` and says so when a node reports no
+  services.
+- **Error boundary** is keyed on the page (context plus node), not the full
+  path, so changing tab no longer remounts the page and drops keyboard focus.
+- **Service rows** carry a real link to that service's logs.
+- **etcd health** counts voting members against quorum: below quorum or with
+  an active alarm is Failed; a quorum answering with a member or the leader
+  unreachable is Degraded.
+- The etcd page shows its header while loading or failing.
+- `STATUS_TONE` knows the service states Talos reports (`Preparing`,
+  `Starting`, `Stopping`, `Skipped`).
+- `formatUsage` and `roleLabel` replace four and three copies of the same code.
+
+## Still open from the review
+
+- `screens.md` items the API has no data for: etcd Raft index and term,
+  service "last message", system-disk badge, DB size sparkline.
+- A refresh-failed alert renders above the page header (it comes from
+  `QueryState`, which wraps the header).
+- While data is stale after a failed refresh, status badges still show the
+  last known state.
+- Partition meters are absent while the disks query loads or fails.
+- An unknown tab or service in the URL falls back without correcting the URL.
+- Accessibility of design-system components that pre-date this work: `Tabs`
+  has no arrow-key navigation or tab panels, the Pause button has no
+  `aria-pressed`, `Meter` has no `aria-valuetext`.
+- Each open Logs or Dmesg tab holds one HTTP/1.1 connection; about six
+  streaming browser tabs on one origin would stall other requests.
+- "All conditions met." and the log height (`60vh`) differ slightly from
+  `screens.md`.

@@ -5,7 +5,8 @@ import { QueryState } from "../../app/QueryState";
 import { fleetPath, nodePath } from "../../app/paths";
 import { Card, Meter, PageHeader, StatusBadge, Tabs } from "../../components";
 import { t } from "../../i18n/en";
-import { formatBytes } from "../../lib/format";
+import { formatUsage } from "../../lib/format";
+import { roleLabel } from "../../lib/labels";
 import { nodeStatus } from "../fleet/fleet";
 import { DisksTab } from "./tabs/DisksTab";
 import { DmesgTab } from "./tabs/DmesgTab";
@@ -23,14 +24,12 @@ const PARTITIONS = [
   { target: "/system/state", label: t.node.meterState },
 ];
 
-const usage = (used: number, total: number) => `${formatBytes(used)} / ${formatBytes(total)}`;
-
 function PartitionMeter({ label, mount }: { label: string; mount: Mount }) {
   const used = mount.sizeBytes - mount.availableBytes;
   return (
     <Card>
       {/* max must not be zero: Meter divides by it. */}
-      <Meter label={label} value={used} max={mount.sizeBytes || 1} display={usage(used, mount.sizeBytes)} />
+      <Meter label={label} value={used} max={mount.sizeBytes || 1} display={formatUsage(used, mount.sizeBytes)} />
     </Card>
   );
 }
@@ -58,7 +57,7 @@ export function NodePage() {
               title={n.hostname}
               status={<StatusBadge status={nodeStatus(n)} />}
               description={[
-                n.role === "controlplane" ? t.fleet.roleControlPlane : t.fleet.roleWorker,
+                roleLabel(n.role),
                 n.addresses[0],
                 n.talosVersion ? t.fleet.talos(n.talosVersion) : "",
               ]
@@ -75,7 +74,7 @@ export function NodePage() {
                   label={t.node.meterMemory}
                   value={n.memoryUsedBytes}
                   max={n.memoryTotalBytes || 1}
-                  display={usage(n.memoryUsedBytes, n.memoryTotalBytes)}
+                  display={formatUsage(n.memoryUsedBytes, n.memoryTotalBytes)}
                 />
               </Card>
               {PARTITIONS.map(({ target, label }) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBytes, formatPercent, formatUptime } from "./format";
+import { formatBytes, formatPercent, formatUptime, formatUsage } from "./format";
 
 describe("formatBytes", () => {
   it("uses GiB with one decimal from 1 GiB up", () => {
@@ -9,6 +9,13 @@ describe("formatBytes", () => {
   it("uses whole MiB below 1 GiB", () => {
     expect(formatBytes(100 * 2 ** 20)).toBe("100 MiB");
     expect(formatBytes(0)).toBe("0 MiB");
+  });
+});
+
+describe("formatUsage", () => {
+  it("joins used and total, each in its own unit", () => {
+    expect(formatUsage(3 * 2 ** 30, 8 * 2 ** 30)).toBe("3.0 GiB / 8.0 GiB");
+    expect(formatUsage(12 * 2 ** 20, 2 ** 30)).toBe("12 MiB / 1.0 GiB");
   });
 });
 
