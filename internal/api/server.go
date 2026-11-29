@@ -33,6 +33,8 @@ func (s *Server) routes() []route {
 	return []route{
 		{"GET /api/v1/session", PermRead, s.session},
 		{"GET /api/v1/contexts", PermRead, s.contexts},
+		{"GET /api/v1/contexts/{ctx}/cluster", PermRead, s.cluster},
+		{"GET /api/v1/contexts/{ctx}/etcd", PermRead, s.etcd},
 	}
 }
 
