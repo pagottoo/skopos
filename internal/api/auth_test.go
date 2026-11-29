@@ -51,6 +51,14 @@ func TestMissingIdentityIsForbidden(t *testing.T) {
 	}
 }
 
+// A route registered without a permission must fail closed, even for an admin.
+func TestRouteWithoutDeclaredPermissionIsForbidden(t *testing.T) {
+	admin := func(*http.Request) (Identity, error) { return Identity{Name: "root", Level: PermAdmin}, nil }
+	if rec := serveWith(admin, 0); rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", rec.Code)
+	}
+}
+
 func TestPermissionsListsEveryLevelHeld(t *testing.T) {
 	got := Identity{Level: PermOperate}.Permissions()
 	if want := []string{"read", "operate"}; !slices.Equal(got, want) {

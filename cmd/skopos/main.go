@@ -31,7 +31,8 @@ func main() {
 func run() error {
 	listen := flag.String("listen", "127.0.0.1:8080", "address to listen on")
 	allowedHosts := flag.String("allowed-hosts", "",
-		"comma-separated Host values to accept in addition to the listen address, e.g. skopos.example.com")
+		"comma-separated Host values to accept in addition to the listen address, written as the browser "+
+			"sends them: with the port unless it is 80 or 443, e.g. skopos.example.com:8080")
 	demo := flag.Bool("demo", false, "serve built-in demo data instead of a real cluster")
 	flag.Parse()
 
@@ -60,22 +61,32 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// Bind before logging, so "listening" is only printed when it is true.
+	ln, err := net.Listen("tcp", *listen)
+	if err != nil {
+		return err
+	}
+
 	srv := &http.Server{
-		Addr:              *listen,
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}
+	drained := make(chan struct{})
 	go func() {
+		defer close(drained)
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(shutdownCtx)
 	}()
 
-	slog.Info("skopos listening", "url", "http://"+*listen, "demo", *demo)
-	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+	slog.Info("skopos listening", "url", "http://"+ln.Addr().String(), "demo", *demo)
+	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+	// Serve returns as soon as Shutdown starts; wait for in-flight requests.
+	<-drained
 	return nil
 }

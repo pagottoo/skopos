@@ -2318,3 +2318,51 @@ git commit -m "feat: add skopos command with demo mode"
 | Integration test against `talosctl cluster create` | 2 |
 | React UI, screens, context switcher, opening the browser on start, `make dev` with hot reload | 3 |
 | GoReleaser, Homebrew, Docker image, CI, README, CONTRIBUTING.md, AGENTS.md, SECURITY.md, templates | 4 |
+
+## Changes made after the code review
+
+The branch was reviewed after Task 12. These fixes were applied on top of the
+task code above, so the files differ from the listings in this plan:
+
+- `internal/api/stream.go`: every SSE event's data is a JSON string (a raw
+  carriage return in a log line could forge events); an overlong line is sent
+  in pieces of at most 64 KiB instead of ending the stream; read errors are
+  sent as `stream-error`, not `error`.
+- `internal/api/auth.go`: `require` rejects everyone when a route declares no
+  permission. `TestEveryAPIPathIsDeniedWithoutPermission` checks every path
+  through the real handler.
+- `internal/api/respond.go`: JSON responses carry
+  `X-Content-Type-Options: nosniff`.
+- `cmd/skopos/main.go`: binds before logging, waits for `Shutdown` to finish,
+  sets `IdleTimeout`.
+- `Makefile`: `make test` runs with `-race`.
+
+## Carry-over for plan 2 (real Talos reader)
+
+Open points from the review that must be settled when plan 2 is written:
+
+- **Stable node identifier.** `{node}` is the hostname today, but a node that
+  cannot be queried may have no hostname (discovery disabled, nodes known only
+  by address). Add a field that is always set and use it in the path.
+- **Timeout when opening a stream.** JSON queries run under `Config.Timeout`;
+  `Logs` and `Dmesg` get the bare request context. The real reader must bound
+  the validate-and-dial phase itself, or a hung node hangs the request.
+- **Log replay on reconnect.** `Logs` has no tail or since parameter, so every
+  `EventSource` reconnect replays from the start.
+- **Reader lifecycle.** `Contexts()` has no error return and there is no
+  `Close` for gRPC connections.
+- **Timeout ordering.** The per-node timeout must stay below the handler
+  timeout (10 s), or `Cluster` returns 504 instead of partial results.
+- **Path values arrive decoded.** `cp-1%2Fservices` reaches the reader as node
+  `cp-1/services`; the real reader must validate names before use.
+- **`context.Canceled` maps to 502** `upstream_error`; client disconnects will
+  look like upstream failures in the log.
+- **Non-loopback listen with `LocalResolver`.** Anyone who can reach the port
+  gets the local identity. Harmless with demo data; with a real cluster, warn
+  or refuse until login exists.
+- **Request log placement.** The log runs inside `identify`, so a 401 and a
+  host rejection are not logged in the common format. Fix before the log is
+  relied on as an audit trail.
+- Smaller: `/services` returns a bare JSON array while other endpoints return
+  objects; `spa` returns `index.html` for a missing asset and would list the
+  directory if `index.html` were absent; `api.New` does not validate `Config`.

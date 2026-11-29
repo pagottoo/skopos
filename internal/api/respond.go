@@ -23,6 +23,9 @@ type errorDetail struct {
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
+	// Stops a browser from interpreting a response as script if another site
+	// loads an API URL through a <script> tag.
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(v); err != nil {
 		slog.Error("encode response", "err", err)

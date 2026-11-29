@@ -75,10 +75,11 @@ func identityFrom(ctx context.Context) Identity {
 	return id
 }
 
-// require rejects callers whose level is below p.
+// require rejects callers whose level is below p. A route registered without
+// a permission (p == 0) is rejected for everyone, so a mistake fails closed.
 func require(p Permission, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if identityFrom(r.Context()).Level < p {
+		if p < PermRead || identityFrom(r.Context()).Level < p {
 			writeError(w, http.StatusForbidden, "forbidden",
 				fmt.Sprintf("this action requires the %q permission", p))
 			return

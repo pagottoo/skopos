@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -92,6 +93,57 @@ func TestNonAPIPathServesTheUI(t *testing.T) {
 	rec := get(t, newTestHandler(fake.New()), "/nodes/cp-1")
 	if rec.Code != http.StatusOK || rec.Body.String() != "<html>app</html>" {
 		t.Fatalf("status = %d body = %q, want the UI", rec.Code, rec.Body.String())
+	}
+}
+
+// Every API path, reached through the real handler, must be denied to a caller
+// that holds no permission.
+func TestEveryAPIPathIsDeniedWithoutPermission(t *testing.T) {
+	h := New(Config{
+		Reader:       fake.New(),
+		Resolver:     func(*http.Request) (Identity, error) { return Identity{Name: "nobody"}, nil },
+		AllowedHosts: map[string]bool{"example.com": true},
+		Timeout:      time.Second,
+	})
+	paths := []string{
+		"/api/v1/session",
+		"/api/v1/contexts",
+		"/api/v1/contexts/demo/cluster",
+		"/api/v1/contexts/demo/etcd",
+		"/api/v1/contexts/demo/nodes/cp-1",
+		"/api/v1/contexts/demo/nodes/cp-1/services",
+		"/api/v1/contexts/demo/nodes/cp-1/network",
+		"/api/v1/contexts/demo/nodes/cp-1/disks",
+		"/api/v1/contexts/demo/nodes/cp-1/logs/kubelet",
+		"/api/v1/contexts/demo/nodes/cp-1/dmesg",
+	}
+	if len(paths) != len((&Server{}).routes()) {
+		t.Fatalf("this test lists %d paths but there are %d routes; add the new route here",
+			len(paths), len((&Server{}).routes()))
+	}
+	for _, p := range paths {
+		wantError(t, get(t, h, p), http.StatusForbidden, "forbidden")
+	}
+}
+
+// The frontend depends on these key names and on empty lists being [] and not
+// null. Decoding into the Go structs would not notice a renamed JSON tag.
+func TestJSONShape(t *testing.T) {
+	h := newTestHandler(fake.New())
+	cases := map[string][]string{
+		"/api/v1/contexts/demo/etcd":       {`"members":[`, `"dbSizeBytes":`, `"alarms":[]`},
+		"/api/v1/contexts/demo/nodes/cp-1": {`"hostname":"cp-1"`, `"talosVersion":`, `"memoryTotalBytes":`, `"unmetConditions":[]`},
+	}
+	for path, wants := range cases {
+		rec := get(t, h, path)
+		if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+			t.Errorf("%s: X-Content-Type-Options = %q, want nosniff", path, got)
+		}
+		for _, want := range wants {
+			if !strings.Contains(rec.Body.String(), want) {
+				t.Errorf("%s: body does not contain %s: %s", path, want, rec.Body.String())
+			}
+		}
 	}
 }
 
