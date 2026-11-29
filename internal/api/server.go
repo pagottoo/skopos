@@ -1,0 +1,57 @@
+package api
+
+import (
+	"io/fs"
+	"net/http"
+	"time"
+
+	"github.com/pagottoo/skopos/internal/talos"
+)
+
+type Config struct {
+	Reader       talos.Reader
+	Resolver     Resolver
+	AllowedHosts map[string]bool
+	UI           fs.FS         // built frontend; nil serves no UI
+	Timeout      time.Duration // limit for each non-streaming query
+}
+
+type Server struct {
+	reader  talos.Reader
+	timeout time.Duration
+}
+
+type route struct {
+	pattern string
+	perm    Permission
+	handler http.HandlerFunc
+}
+
+// routes is the complete API. Every route must declare the permission it
+// requires; TestEveryRouteDeclaresAPermission enforces this.
+func (s *Server) routes() []route {
+	return []route{
+		{"GET /api/v1/session", PermRead, s.session},
+		{"GET /api/v1/contexts", PermRead, s.contexts},
+	}
+}
+
+// New returns the HTTP handler for the API and the UI.
+//
+// Middleware order, outermost first: host check, identity, request log.
+func New(cfg Config) http.Handler {
+	s := &Server{reader: cfg.Reader, timeout: cfg.Timeout}
+
+	mux := http.NewServeMux()
+	for _, rt := range s.routes() {
+		mux.HandleFunc(rt.pattern, require(rt.perm, rt.handler))
+	}
+	mux.HandleFunc("/api/", func(w http.ResponseWriter, _ *http.Request) {
+		writeError(w, http.StatusNotFound, "not_found", "no such API route")
+	})
+	if cfg.UI != nil {
+		mux.Handle("/", spa(cfg.UI))
+	}
+
+	return hostCheck(cfg.AllowedHosts, identify(cfg.Resolver, logRequests(mux)))
+}
