@@ -17,5 +17,8 @@ export async function getJSON<T>(path: string): Promise<T> {
   if (!res.ok) {
     throw new ApiError(res.status, body?.error?.code ?? "unknown", body?.error?.message ?? res.statusText);
   }
+  if (body === null) {
+    throw new ApiError(res.status, "invalid_response", "The server sent a response that is not JSON.");
+  }
   return body as T;
 }

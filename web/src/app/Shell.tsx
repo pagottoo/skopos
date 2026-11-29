@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Outlet, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Outlet, useMatch, useNavigate, useParams } from "react-router-dom";
 import { Database, Moon, Server, Sun } from "lucide-react";
 import { useCluster, useContexts, useSession } from "../api/queries";
 import { AppShell, Badge, Button, Select, StatusBadge, TopbarSpacer } from "../components";
@@ -20,10 +20,10 @@ function useClientSideLinks() {
     const onClick = (e: MouseEvent) => {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const link = (e.target as Element).closest?.("a[href]") as HTMLAnchorElement | null;
-      if (!link || link.target || link.origin !== window.location.origin) return;
+      if (!link || link.target || link.hasAttribute("download") || link.origin !== window.location.origin) return;
       if (link.pathname.startsWith("/api/")) return;
       e.preventDefault();
-      navigate(link.pathname + link.search);
+      navigate(link.pathname + link.search + link.hash);
     };
     document.addEventListener("click", onClick);
     return () => document.removeEventListener("click", onClick);
@@ -34,7 +34,8 @@ function useClientSideLinks() {
 export function Shell() {
   const { ctx = "" } = useParams();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  // Matching the route, not the path text, is correct for context names that need URL encoding.
+  const onEtcd = useMatch("/c/:ctx/etcd/*") !== null;
   const session = useSession();
   const contexts = useContexts();
   const cluster = useCluster(ctx);
@@ -52,14 +53,15 @@ export function Shell() {
       aria-label={t.shell.context}
       value={ctx}
       onChange={(e) => navigate(`/c/${encodeURIComponent(e.target.value)}`)}
-      options={(contexts.data?.contexts ?? [ctx]).map((c) => ({ value: c, label: c }))}
+      // The current context is always listed, even one the backend does not know, so the select shows where you are.
+      options={[...new Set([...(contexts.data?.contexts ?? []), ctx])].map((c) => ({ value: c, label: c }))}
     />
   );
 
   return (
     <AppShell
       collapsed={collapsed}
-      current={pathname.startsWith(`${base}/etcd`) ? "etcd" : "fleet"}
+      current={onEtcd ? "etcd" : "fleet"}
       onNavigate={(id) => navigate(id === "etcd" ? `${base}/etcd` : base)}
       nav={[
         {
@@ -88,7 +90,7 @@ export function Shell() {
       footer={
         session.data && (
           <div className="sk-stack">
-            <span>skopos {session.data.version}</span>
+            <span>{t.shell.version(session.data.version)}</span>
             {/* The span keeps the badge at its own width inside the stretching stack. */}
             {session.data.demo && <span><Badge tone="info">{t.shell.demoMode}</Badge></span>}
           </div>

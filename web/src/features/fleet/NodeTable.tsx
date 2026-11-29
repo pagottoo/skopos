@@ -8,8 +8,21 @@ import { nodeStatus } from "./fleet";
 /** Shows a value from a reachable node, or the "missing" dash. */
 const metric = (n: Node, value: () => string) => (n.error ? t.common.missing : value());
 
-const columns: Column<Node>[] = [
-  { key: "hostname", header: t.fleet.colHostname, kind: "primary", sortable: true },
+const nodePath = (ctx: string, n: Node) => `/c/${encodeURIComponent(ctx)}/nodes/${encodeURIComponent(n.hostname)}`;
+
+const columns = (ctx: string): Column<Node>[] => [
+  {
+    key: "hostname",
+    header: t.fleet.colHostname,
+    kind: "primary",
+    sortable: true,
+    // A real link, so the node can be reached by keyboard and opened in a new tab.
+    render: (n) => (
+      <a className="sk-link" href={nodePath(ctx, n)}>
+        {n.hostname}
+      </a>
+    ),
+  },
   {
     key: "role",
     header: t.fleet.colRole,
@@ -57,12 +70,12 @@ export function NodeTable({ ctx, nodes, sort, onSort }: NodeTableProps) {
   const navigate = useNavigate();
   return (
     <DataTable
-      columns={columns}
+      columns={columns(ctx)}
       rows={nodes}
       rowKey={(n) => n.hostname}
       sort={sort}
       onSort={onSort}
-      onRowClick={(n) => navigate(`/c/${encodeURIComponent(ctx)}/nodes/${encodeURIComponent(n.hostname)}`)}
+      onRowClick={(n) => navigate(nodePath(ctx, n))}
       empty={t.fleet.tableEmpty}
     />
   );

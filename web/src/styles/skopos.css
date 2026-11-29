@@ -75,6 +75,10 @@ body { background: var(--bg-000); }
 .sk-table__sort:hover { color: var(--ink-100); }
 .sk-table__sort:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
 .sk-table__sort-dir { color: var(--beacon-text); }
+/* A link that looks like the text around it; used for the identity cell of a table row. */
+.sk-link { color: inherit; text-decoration: none; }
+.sk-link:hover { text-decoration: underline; }
+.sk-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
 .sk-table tbody tr:hover td { background: var(--bg-300); }
 .sk-table tbody tr[aria-selected="true"] td { background: var(--beacon-subtle); }
 .sk-table tbody tr:last-child td { border-bottom: 0; }

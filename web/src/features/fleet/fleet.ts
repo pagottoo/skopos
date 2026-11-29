@@ -13,8 +13,17 @@ export function nodeStatus(n: Node): string {
 
 const isRunning = (n: Node) => nodeStatus(n) === "Running";
 
+/** Compares text the way people read it: "worker-2" before "worker-10", "v1.9.5" before "v1.10.0". */
+const naturally = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+
+/** A cluster with no nodes is not healthy: there is nothing to vouch for. */
 export function clusterHealth(nodes: Node[]): "Healthy" | "Degraded" {
-  return nodes.every(isRunning) ? "Healthy" : "Degraded";
+  return nodes.length > 0 && nodes.every(isRunning) ? "Healthy" : "Degraded";
+}
+
+/** The distinct, non-empty values, in natural order. */
+function distinct(values: Array<string | undefined>): string[] {
+  return [...new Set(values.filter((v): v is string => !!v))].sort(naturally.compare);
 }
 
 export type FleetSummary = {
@@ -23,7 +32,9 @@ export type FleetSummary = {
   controlPlanes: number;
   workers: number;
   unreachable: Node[];
+  /** Distinct versions among reachable nodes, oldest first. */
   talosVersions: string[];
+  kubeletVersions: string[];
   /** Mean of reachable nodes, 0 to 1. */
   cpuUsage: number;
   memoryUsedBytes: number;
@@ -33,14 +44,14 @@ export type FleetSummary = {
 export function summarize(nodes: Node[]): FleetSummary {
   const reachable = nodes.filter((n) => !n.error);
   const sum = (pick: (n: Node) => number) => reachable.reduce((acc, n) => acc + pick(n), 0);
-  const versions = new Set(reachable.map((n) => n.talosVersion).filter((v): v is string => !!v));
   return {
     total: nodes.length,
     running: nodes.filter(isRunning).length,
     controlPlanes: nodes.filter((n) => n.role === "controlplane").length,
     workers: nodes.filter((n) => n.role === "worker").length,
     unreachable: nodes.filter((n) => !!n.error),
-    talosVersions: [...versions].sort(),
+    talosVersions: distinct(reachable.map((n) => n.talosVersion)),
+    kubeletVersions: distinct(reachable.map((n) => n.kubeletVersion)),
     cpuUsage: reachable.length ? sum((n) => n.cpuUsage) / reachable.length : 0,
     memoryUsedBytes: sum((n) => n.memoryUsedBytes),
     memoryTotalBytes: sum((n) => n.memoryTotalBytes),
@@ -59,7 +70,7 @@ export type NodeFilter = {
 export function filterNodes(nodes: Node[], f: NodeFilter): Node[] {
   const q = f.q.trim().toLowerCase();
   return nodes.filter((n) => {
-    if (q && !n.hostname.toLowerCase().includes(q) && !n.addresses.some((a) => a.includes(q))) return false;
+    if (q && !n.hostname.toLowerCase().includes(q) && !n.addresses.some((a) => a.toLowerCase().includes(q))) return false;
     if (f.role && n.role !== f.role) return false;
     if (f.status === "ok" && !isRunning(n)) return false;
     if (f.status === "problem" && isRunning(n)) return false;
@@ -70,8 +81,6 @@ export function filterNodes(nodes: Node[], f: NodeFilter): Node[] {
 export const SORT_KEYS = ["hostname", "role", "status", "talos", "cpu", "memory", "uptime"] as const;
 export type SortKey = (typeof SORT_KEYS)[number];
 export type SortDir = "asc" | "desc";
-
-const naturally = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
 
 /** The value a node is sorted by. Unreachable nodes have no metrics: null. */
 function sortValue(n: Node, key: SortKey): string | number | null {
@@ -99,8 +108,9 @@ export function sortNodes(nodes: Node[], key: SortKey, dir: SortDir): Node[] {
   return [...nodes].sort((a, b) => {
     const va = sortValue(a, key);
     const vb = sortValue(b, key);
-    if (va === null || vb === null) return va === vb ? 0 : va === null ? 1 : -1;
+    const byHostname = naturally.compare(a.hostname, b.hostname);
+    if (va === null || vb === null) return va === vb ? byHostname : va === null ? 1 : -1;
     const cmp = typeof va === "number" && typeof vb === "number" ? va - vb : naturally.compare(String(va), String(vb));
-    return sign * cmp || naturally.compare(a.hostname, b.hostname);
+    return sign * cmp || byHostname;
   });
 }

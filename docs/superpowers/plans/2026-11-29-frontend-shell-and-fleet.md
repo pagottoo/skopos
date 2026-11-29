@@ -1690,3 +1690,37 @@ git commit -m "feat(web): add Fleet screen with filterable, sortable node table"
 - The CPU and memory tiles have no sparkline.
 - No ESLint yet; `make lint` type-checks only. CI and ESLint come with plan 4.
 - A binary built with plain `go build` or `go install` has no UI and says so. Release binaries (plan 4) are built with `make build`.
+
+## Changes made after the browser check and the code review
+
+Applied on top of the task code above, so the files differ from the listings
+in this plan:
+
+- The app fills the viewport (`html, body, #root` rules in `skopos.css`).
+- The filter box keeps its own state and writes through to the URL; bound
+  straight to the URL it dropped characters when typing fast. It re-reads the
+  URL on navigations that did not come from the box.
+- A failed refresh keeps the data on screen under an alert; only a failed
+  first load replaces the page.
+- The hostname cell is a real link (`.sk-link`), so nodes are reachable by
+  keyboard and open in a new tab. `DataTable` ignores row clicks that land on
+  a link or button.
+- Unknown `role` and `status` values in the URL are ignored.
+- Versions sort numerically (`v1.9.5` before `v1.10.0`); the address filter is
+  case-insensitive; an empty cluster is not Healthy; sort ties fall back to
+  hostname.
+- The page description shows the Kubernetes version when all nodes agree.
+- Nav highlighting uses route matching, so context names such as
+  `admin@cluster` work; the context select always lists the current context.
+- `getJSON` rejects a 2xx response that is not JSON.
+
+## Still open from the review, for plan 3b
+
+- No etcd tile on Fleet (needs the etcd query); CPU and memory tiles stand in.
+- Cluster CPU reads `0%` when every node is unreachable; it should be a dash.
+- No error boundary around the page; a malformed API response would blank it.
+  Related: a real reader must never encode `nodes` or `addresses` as `null`.
+- `/` loops if the backend ever reports an empty default context.
+- The sidebar breakpoint (`1100px`) is a literal in `Shell.tsx`, duplicating
+  the one in `skopos.css`.
+- No component or URL-state tests; the issues above were found in a browser.

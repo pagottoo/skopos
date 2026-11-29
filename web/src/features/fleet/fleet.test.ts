@@ -56,6 +56,9 @@ describe("clusterHealth", () => {
     expect(clusterHealth(all)).toBe("Degraded");
     expect(clusterHealth([node({ stage: "booting" })])).toBe("Degraded");
   });
+  it("is not Healthy for a cluster with no nodes", () => {
+    expect(clusterHealth([])).toBe("Degraded");
+  });
 });
 
 describe("summarize", () => {
@@ -67,6 +70,13 @@ describe("summarize", () => {
     expect(s.workers).toBe(3);
     expect(s.unreachable).toEqual([down]);
     expect(s.talosVersions).toEqual(["v1.9.4", "v1.9.5"]);
+  });
+  it("orders versions numerically, so v1.10.0 comes after v1.9.5", () => {
+    const s = summarize([node({ talosVersion: "v1.10.0" }), node({ talosVersion: "v1.9.5" })]);
+    expect(s.talosVersions).toEqual(["v1.9.5", "v1.10.0"]);
+  });
+  it("lists distinct kubelet versions", () => {
+    expect(summarize(all).kubeletVersions).toEqual(["v1.32.3"]);
   });
   it("averages CPU and sums memory over reachable nodes only", () => {
     const s = summarize(all);
@@ -83,6 +93,11 @@ describe("filterNodes", () => {
   it("matches hostname or address, case-insensitively", () => {
     expect(filterNodes(all, { q: "CP-", role: "", status: "" })).toEqual([cp1]);
     expect(filterNodes(all, { q: "10.5.0.6", role: "", status: "" })).toEqual([down]);
+  });
+  it("matches addresses case-insensitively too", () => {
+    const v6 = node({ hostname: "v6", addresses: ["FD00::A"] });
+    expect(filterNodes([v6], { q: "fd00::a", role: "", status: "" })).toEqual([v6]);
+    expect(filterNodes([v6], { q: "FD00", role: "", status: "" })).toEqual([v6]);
   });
   it("filters by role", () => {
     expect(filterNodes(all, { q: "", role: "controlplane", status: "" })).toEqual([cp1]);
@@ -120,6 +135,16 @@ describe("sortNodes", () => {
       "worker-1",
       "worker-2",
     ]);
+  });
+  it("sorts memory by the used ratio, not by used bytes", () => {
+    const small = node({ hostname: "small", memoryUsedBytes: 3, memoryTotalBytes: 4 });
+    const big = node({ hostname: "big", memoryUsedBytes: 8, memoryTotalBytes: 32 });
+    expect(sortNodes([big, small], "memory", "desc").map((n) => n.hostname)).toEqual(["small", "big"]);
+  });
+  it("orders nodes that both lack a value by hostname", () => {
+    const z = { ...down, hostname: "z" };
+    const a = { ...down, hostname: "a" };
+    expect(sortNodes([z, a], "cpu", "desc").map((n) => n.hostname)).toEqual(["a", "z"]);
   });
   it("does not mutate its input", () => {
     const input = [...all];

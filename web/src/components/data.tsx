@@ -53,7 +53,7 @@ export function DataTable<T extends Record<string, any>>({ columns, rows, rowKey
           ) : rows.map((r) => {
             const k = rowKey(r);
             return (
-              <tr key={k} aria-selected={selectedKey === k || undefined} onClick={onRowClick ? () => onRowClick(r) : undefined} style={onRowClick ? { cursor: "pointer" } : undefined}>
+              <tr key={k} aria-selected={selectedKey === k || undefined} onClick={onRowClick ? (e) => { if (!(e.target as Element).closest("a, button")) onRowClick(r); } : undefined} style={onRowClick ? { cursor: "pointer" } : undefined}>
                 {columns.map((c) => (
                   <td key={c.key} className={cx(c.kind && `sk-td--${c.kind}`)}>{c.render ? c.render(r) : String(r[c.key] ?? "—")}</td>
                 ))}
