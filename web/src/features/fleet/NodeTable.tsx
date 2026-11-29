@@ -3,12 +3,11 @@ import type { Node } from "../../api/types";
 import { Badge, DataTable, StatusBadge, type Column, type TableSort } from "../../components";
 import { t } from "../../i18n/en";
 import { formatBytes, formatPercent, formatUptime } from "../../lib/format";
+import { nodePath } from "../../app/paths";
 import { nodeStatus } from "./fleet";
 
 /** Shows a value from a reachable node, or the "missing" dash. */
 const metric = (n: Node, value: () => string) => (n.error ? t.common.missing : value());
-
-const nodePath = (ctx: string, n: Node) => `/c/${encodeURIComponent(ctx)}/nodes/${encodeURIComponent(n.hostname)}`;
 
 const columns = (ctx: string): Column<Node>[] => [
   {
@@ -18,7 +17,7 @@ const columns = (ctx: string): Column<Node>[] => [
     sortable: true,
     // A real link, so the node can be reached by keyboard and opened in a new tab.
     render: (n) => (
-      <a className="sk-link" href={nodePath(ctx, n)}>
+      <a className="sk-link" href={nodePath(ctx, n.hostname)}>
         {n.hostname}
       </a>
     ),
@@ -75,7 +74,7 @@ export function NodeTable({ ctx, nodes, sort, onSort }: NodeTableProps) {
       rowKey={(n) => n.hostname}
       sort={sort}
       onSort={onSort}
-      onRowClick={(n) => navigate(nodePath(ctx, n))}
+      onRowClick={(n) => navigate(nodePath(ctx, n.hostname))}
       empty={t.fleet.tableEmpty}
     />
   );

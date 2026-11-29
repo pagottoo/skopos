@@ -5,6 +5,7 @@ import { useCluster, useContexts, useSession } from "../api/queries";
 import { AppShell, Badge, Button, Select, StatusBadge, TopbarSpacer } from "../components";
 import { clusterHealth, nodeStatus } from "../features/fleet/fleet";
 import { t } from "../i18n/en";
+import { etcdPath, fleetPath } from "./paths";
 import { useMediaQuery, useTheme } from "./hooks";
 
 const ICON = { size: 16, strokeWidth: 1.75, "aria-hidden": true } as const;
@@ -43,7 +44,6 @@ export function Shell() {
   const [theme, toggleTheme] = useTheme();
   useClientSideLinks();
 
-  const base = `/c/${encodeURIComponent(ctx)}`;
   const problems = cluster.data?.nodes.filter((n) => nodeStatus(n) !== "Running").length ?? 0;
 
   // ponytail: a native select stands in for the design system's ContextSwitcher
@@ -52,7 +52,7 @@ export function Shell() {
     <Select
       aria-label={t.shell.context}
       value={ctx}
-      onChange={(e) => navigate(`/c/${encodeURIComponent(e.target.value)}`)}
+      onChange={(e) => navigate(fleetPath(e.target.value))}
       // The current context is always listed, even one the backend does not know, so the select shows where you are.
       options={[...new Set([...(contexts.data?.contexts ?? []), ctx])].map((c) => ({ value: c, label: c }))}
     />
@@ -62,7 +62,7 @@ export function Shell() {
     <AppShell
       collapsed={collapsed}
       current={onEtcd ? "etcd" : "fleet"}
-      onNavigate={(id) => navigate(id === "etcd" ? `${base}/etcd` : base)}
+      onNavigate={(id) => navigate(id === "etcd" ? etcdPath(ctx) : fleetPath(ctx))}
       nav={[
         {
           id: "fleet",
