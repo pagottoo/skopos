@@ -41,6 +41,20 @@ func AllowedHosts(listen string, extra []string) (map[string]bool, error) {
 	return allowed, nil
 }
 
+// IsLoopback reports whether a listen address is reachable only from this
+// machine. A hostname other than "localhost" is not trusted to be loopback.
+func IsLoopback(listen string) bool {
+	host, _, err := net.SplitHostPort(listen)
+	if err != nil {
+		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
 // hostCheck rejects requests whose Host header, or Origin header when present,
 // is not one of the allowed hosts.
 func hostCheck(allowed map[string]bool, next http.Handler) http.Handler {

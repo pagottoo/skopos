@@ -17,7 +17,9 @@ import (
 	"time"
 
 	"github.com/pagottoo/skopos/internal/api"
+	"github.com/pagottoo/skopos/internal/talos"
 	"github.com/pagottoo/skopos/internal/talos/fake"
+	"github.com/pagottoo/skopos/internal/talos/live"
 	"github.com/pagottoo/skopos/web"
 )
 
@@ -37,10 +39,30 @@ func run() error {
 		"comma-separated Host values to accept in addition to the listen address, written as the browser "+
 			"sends them: with the port unless it is 80 or 443, e.g. skopos.example.com:8080")
 	demo := flag.Bool("demo", false, "serve built-in demo data instead of a real cluster")
+	talosconfig := flag.String("talosconfig", "",
+		"path to the talosconfig; defaults to $TALOSCONFIG, then ~/.talos/config")
+	contextName := flag.String("context", "", "talosconfig context to open first; defaults to the file's current context")
 	flag.Parse()
 
+	var reader talos.Reader = fake.New()
 	if !*demo {
-		return errors.New("connecting to a real cluster is not available in this build yet; run with --demo")
+		// Skopos has no login yet: whoever reaches the port reads the cluster.
+		// On this machine that is the person who already holds the talosconfig.
+		if !api.IsLoopback(*listen) {
+			return fmt.Errorf("refusing to serve a real cluster on %s: Skopos has no login yet, so anyone who can "+
+				"reach that address could read the cluster. Listen on 127.0.0.1, or use --demo", *listen)
+		}
+		path, err := live.ResolveConfigPath(*talosconfig)
+		if err != nil {
+			return err
+		}
+		r, err := live.New(path, *contextName)
+		if err != nil {
+			return err
+		}
+		defer r.Close()
+		reader = r
+		slog.Info("using talosconfig", "path", path)
 	}
 
 	hosts, err := api.AllowedHosts(*listen, strings.Split(*allowedHosts, ","))
@@ -53,7 +75,7 @@ func run() error {
 	}
 
 	handler := api.New(api.Config{
-		Reader:       fake.New(),
+		Reader:       reader,
 		Resolver:     api.LocalResolver,
 		AllowedHosts: hosts,
 		UI:           ui,

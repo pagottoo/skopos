@@ -4,9 +4,9 @@
 whole fleet of nodes in one place: versions, health, services, logs, network,
 disks and etcd.
 
-> **Status: early development.** The backend API is implemented and runs
-> against built-in demo data. It does not connect to a real cluster yet, and
-> the web UI is not built. See the [roadmap](#roadmap).
+> **Status: early development.** Skopos connects to a real cluster through
+> your `talosconfig` and shows the fleet, each node and etcd. It has not had a
+> release yet. See the [roadmap](#roadmap).
 
 *Skopos* (σκοπός) is Greek for "watcher" or "lookout".
 
@@ -25,29 +25,31 @@ the `talosconfig` you already have.
   Skopos never reads or displays it.
 - **Local by default.** The server listens on `127.0.0.1` and rejects requests
   with an unexpected `Host` or `Origin` header.
-- **One binary.** The UI is embedded in the Go binary. The backend currently
-  has no third-party dependencies.
+- **One binary.** The UI is embedded in the Go binary. The only
+  third-party dependency is the official Talos client.
 
 ## Try it
 
-Requires Go 1.26 or newer.
+Requires Go 1.26.5 or newer and Node.js 20 or newer.
 
 ```sh
 git clone https://github.com/pagottoo/skopos.git
 cd skopos
 make build
-./bin/skopos --demo
+./bin/skopos
 ```
 
-Then query the API, which serves a fictional five-node cluster:
+Then open http://127.0.0.1:8080. Skopos reads the same `talosconfig` as
+`talosctl` (`$TALOSCONFIG`, then `~/.talos/config`) and never writes to it.
 
 ```sh
-curl http://127.0.0.1:8080/api/v1/contexts/demo/cluster
-curl http://127.0.0.1:8080/api/v1/contexts/demo/nodes/cp-1/services
-curl -N http://127.0.0.1:8080/api/v1/contexts/demo/nodes/cp-1/logs/kubelet
+./bin/skopos --talosconfig ./my-talosconfig --context prod   # a specific file and context
+./bin/skopos --demo                                          # a fictional cluster, no credentials needed
 ```
 
-`http://127.0.0.1:8080/` shows a placeholder page until the UI lands.
+A credential with the `os:reader` role is enough. Skopos only listens on your
+own machine: with a real cluster it refuses any other address, because it has
+no login yet.
 
 ## API
 
@@ -72,8 +74,8 @@ The API is not stable yet and may change before the first release.
 ## Roadmap
 
 - [x] Backend API with demo mode
-- [ ] Connect to a real cluster through `talosconfig`
-- [ ] Web UI: fleet view, node detail, etcd
+- [x] Connect to a real cluster through `talosconfig`
+- [x] Web UI: fleet view, node detail, etcd
 - [ ] First release: binaries, Homebrew, Docker image
 - [ ] Deployed mode: run in the cluster with read-only credentials, behind a
       login proxy
@@ -84,6 +86,7 @@ The API is not stable yet and may change before the first release.
 ```sh
 make dev     # run with demo data
 make test    # unit tests with the race detector
+make integration   # run the reader against a real Talos cluster in Docker
 make lint    # go vet and gofmt check
 make build   # build bin/skopos
 ```
