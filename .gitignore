@@ -1,3 +1,8 @@
 /bin/
 node_modules/
 .DS_Store
+
+# Frontend build output. The .gitkeep keeps the directory so go:embed works
+# before the frontend has been built.
+/web/dist/*
+!/web/dist/.gitkeep

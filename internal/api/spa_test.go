@@ -36,3 +36,20 @@ func TestSPA(t *testing.T) {
 		})
 	}
 }
+
+func TestSPAWithoutABuiltUIExplainsInsteadOfListingFiles(t *testing.T) {
+	ui := fstest.MapFS{".gitkeep": {Data: []byte{}}}
+	for _, path := range []string{"/", "/nodes/cp-1"} {
+		rec := httptest.NewRecorder()
+		spa(ui).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s: status = %d, want 503", path, rec.Code)
+		}
+		if !strings.Contains(rec.Body.String(), "make build") {
+			t.Errorf("%s: body %q does not say how to build the UI", path, rec.Body.String())
+		}
+		if strings.Contains(rec.Body.String(), ".gitkeep") {
+			t.Errorf("%s: body lists files: %q", path, rec.Body.String())
+		}
+	}
+}
